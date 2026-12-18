@@ -1,0 +1,62 @@
+from types import SimpleNamespace
+
+import numpy as np
+
+from tuslar import Keyboard, observe
+
+
+def observation(d):
+    h = np.zeros((21, 2))
+    h[0] = [560, 402]
+    for i, x in enumerate([416, 488, 560, 632, 704]):
+        n = 4 + 4 * i
+        h[n - 2 if not i else n - 3] = [560 + (x - 560) * 0.34, 320]
+        h[n - 1] = [x, 289 + 0.7 * d[i]]
+        h[n] = [x, 270 + d[i]]
+    h += [0, 196]
+    return observe([SimpleNamespace(x=x / 1120, y=y / 630) for x, y in h])
+
+
+rng = np.random.default_rng(7)
+kb = Keyboard()
+trace = [observation(rng.normal(0, 4.5, 5)) for i in range(1800)]
+assert not sum(len(kb.step([x], i / 30)[1]) for i, x in enumerate(trace))
+
+background = np.full((630, 1120), 38, np.uint8)
+texture = rng.integers(60, 215, (10, 25, 21), dtype=np.uint8)
+
+
+def frame(obs):
+    out = background.copy()
+    for i, (x, y) in enumerate(np.vstack([obs[2], obs[4]]).round().astype(int)):
+        out[y - 12 : y + 13, x - 10 : x + 11] = texture[i]
+    return out
+
+
+def simulate(frames, descriptor, fps=30):
+    kb = Keyboard()
+    hits = []
+    for i, d in enumerate(frames):
+        obs = observation(d)
+        tracks, notes = kb.step([obs], i / fps, frame(observation(descriptor(d))))
+        hits.extend(sorted(notes))
+    return hits
+
+
+tap = np.array([0, 0, 0, 0, 0, 0, 0, 5, 13, 24, 30, 32, 19, 6, 0, 0, 0, 0, 0])[:, None] * [0, 0, 1, 0, 0]
+assert simulate(tap, lambda d: d) == [12]
+assert simulate(np.vstack([tap, tap]), lambda d: d) == [12, 12]
+assert simulate(tap, lambda d: d * 0) == []
+assert simulate(tap, lambda d: d * 0.1) == []
+assert simulate(tap, lambda d: np.full(5, d[2] * 0.1)) == []
+assert simulate(tap + np.roll(tap, 1, axis=1), lambda d: d) == [12, 14]
+assert simulate(np.repeat(tap, 2, axis=0), lambda d: d, 60) == [12]
+assert simulate(tap[::2], lambda d: d, 15) == [12]
+
+for fps in (15, 30, 60):
+    pattern = tap[::2] if fps == 15 else np.repeat(tap, fps // 30, axis=0)
+    assert simulate(np.vstack([pattern, pattern]), lambda d: d, fps) == [12, 12]
+    assert simulate(pattern + np.roll(pattern, 1, axis=1), lambda d: d, fps) == [12, 14]
+    assert simulate(pattern, lambda d: d * 0, fps) == []
+    assert simulate(pattern, lambda d: d * 0.1, fps) == []
+print("OK: optical flow, still hand, jitter, taps, repeated notes, chords, 15/30/60 fps")

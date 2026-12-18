@@ -1,0 +1,96 @@
+from time import monotonic
+from types import SimpleNamespace
+
+import numpy as np
+
+from klavye import BLACK, KEYS, H, W, key_at
+from konser import Concert
+from tuslar import Keyboard, observe
+
+
+def model(dx=0, dy=0, downs=(0, 0, 0, 0, 0), shake=0):
+    hand = np.zeros((21, 2))
+    hand[0] = [560, 408]
+    for i, x in enumerate([416, 488, 560, 632, 704]):
+        tip = 4 + 4 * i
+        hand[tip - 2 if i == 0 else tip - 3] = [560 + (x - 560) * 0.55, 320]
+        hand[tip - 1] = [x, 296 + downs[i] * 0.68]
+        hand[tip] = [x + shake, 266 + downs[i]]
+    hand += [dx, dy + 200]
+    return observe([SimpleNamespace(x=x / W, y=y / H) for x, y in hand])
+
+
+def run(frames, fps=30):
+    keys = Keyboard()
+    notes = []
+    for i, frame in enumerate(frames):
+        hands, hits = keys.step(frame, i / fps)
+        for n in hits:
+            assert any(h.targets[j] == n for h in hands for j in h.played)
+        if hits:
+            notes.append(sorted(hits))
+    return notes
+
+
+def tap(indices=(2,), dx=0, dy=0):
+    return [
+        [model(dx, dy, [d if i in indices else 0 for i in range(5)])]
+        for d in (0, 0, 0, 0, 0, 6, 16, 29, 32, 32, 12, 0)
+    ]
+
+
+idle = [[model()]] * 8
+assert run(idle + [[model(dx=x)] for x in range(-300, 310, 7)]) == []
+assert run(idle + [[model(dy=y)] for y in range(120)]) == []
+assert run(idle + [[model(downs=[y] * 5)] for y in range(0, 70, 7)]) == []
+assert run(idle + [[model(downs=[0, 0, 32, 0, 0])]] + idle) == []
+assert run(tap()) == [[12]]
+assert run(tap() + tap()) == [[12], [12]]
+assert run(tap()[:9] + [[model(dx=x, downs=[0, 0, 32, 0, 0])] for x in range(0, 360, 4)]) == [[12]]
+assert run(idle + [[]] * 6 + [[model(downs=[0, 0, 46, 0, 0])]] * 7) == []
+assert run(tap((1, 2, 3))) == [[11, 12, 14]]
+assert run(
+    [[a[0], b[0]] if i % 2 else [b[0], a[0]] for i, (a, b) in enumerate(zip(tap(dx=-216), tap(dx=216)))]
+) == [[7, 17]]
+assert run(idle + [[model(downs=[0, d * 0.55, d, 0, 0])] for d in (6, 16, 27, 36, 35)]) == [[12]]
+assert run(idle + [[model(dx=12 * i, downs=[0, 0, 6 * i, 0, 0])] for i in range(8)]) == []
+assert run(idle + [[model(shake=i % 5, downs=[0, i % 6, 0, 0, 0])] for i in range(150)]) == []
+for n, (x, y, r, b) in KEYS.items():
+    assert key_at((x + r) // 2, b - 16) == n
+    assert run(tap(dx=(x + r) // 2 - 560, dy=-126 if n in BLACK else 0)) == [[n]], n
+app = Concert()
+assert len(app.sound.samples) == 25
+for wave in app.sound.samples:
+    assert np.max(abs(wave)) > 0.01 and np.isfinite(wave).all()
+app.play(12)
+samples = np.zeros((256, 1), np.float32)
+app.sound.audio(samples, 256, None, None)
+assert np.max(abs(samples)) > 0
+frame = np.full((H, W, 3), (100, 125, 150), np.uint8)
+for i, frame_data in enumerate(tap()):
+    hands, hits = app.keyboard.step(frame_data, i / 30)
+    app.draw(frame.copy(), hands, monotonic())
+print("OK: slide, repeated taps, chords, missed frames, 25 keys, audio, drawing")
+
+for direction in (1, -1):
+    kb = Keyboard()
+    sounds = []
+    for i, amount in enumerate([0] * 7 + [0.1, 0.4, 0.8, 1, 1, 1, 0.3, 0]):
+        obs = model(downs=[0, 0, amount * 35, 0, 0])
+        obs[2][:, 0] = 560 + (obs[2][:, 0] - 560) * direction
+        obs[4][:, 0] = 560 + (obs[4][:, 0] - 560) * direction
+        hands, hits = kb.step([obs], i / 30)
+        sounds.extend(hits)
+        assert hands[0].targets == [9, 11, 12, 14, 16][::direction]
+    assert sounds == [12], sounds
+kb = Keyboard()
+for i in range(10):
+    obs = model(downs=[i * 4] * 5)
+    obs[2][:, 0] = 560
+    hands, hits = kb.step([obs, model(dx=72)], i / 30)
+    assert not hits
+    assert len(set(hands[0].targets)) == 1
+    assert len(hands[0].targets) == 5
+    assert not hits
+app.draw(frame, hands, monotonic())
+print("OK: folded fingertips, reversed hands, overlapping hands")
