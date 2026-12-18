@@ -20,14 +20,14 @@ def measure(xy):
         return None
     palm = xy[[0, 5, 9, 13, 17]].mean(axis=0)
     scale = max(dist(xy[5], xy[17]), dist(xy[0], xy[9]))
-    if scale < 46:
+    if scale < 38:
         return None
     tips = xy[4::4].copy()
     joints = xy[[2, 5, 9, 13, 17]]
     distal = 0.72 * tips + 0.21 * xy[3::4] + 0.07 * xy[2::4]
     across = (xy[17] - xy[5]) + (xy[13] - xy[9]) / 3
     width = np.linalg.norm(across)
-    if width < 0.23 * scale:
+    if width < 0.18 * scale:
         return None
     normal = np.array([-across[1], across[0]]) / width
     if normal[1] < 0:
@@ -130,7 +130,7 @@ class Hand:
             low = base.tips[i, 1] + distance * fraction
             high = current.tips[i, 1] - distance * fraction
             intermediate = any(low < h.tips[i, 1] < high for h in self.history if h.time > base.time)
-            if not intermediate and not sparse and not repeat:
+            if not intermediate and not sparse and not repeat and current.gray is None:
                 continue
             if abs(current.tips[i, 0] - base.tips[i, 0]) > min(27, drop * 0.85 + 6):
                 continue
@@ -139,7 +139,12 @@ class Hand:
             if drop - max(0, np.partition(delta, 1)[1]) < 0.65 * depth:
                 continue
             provisional = not intermediate or prev.smooth[i] - reference[i] < 0.13 * depth
-            if not sparse and not repeat and prev.smooth[i] - reference[i] < 0.36 * depth:
+            if (
+                current.gray is None
+                and not sparse
+                and not repeat
+                and prev.smooth[i] - reference[i] < 0.36 * depth
+            ):
                 continue
             if current.smooth[i] < prev.smooth[i] - 2:
                 continue
@@ -225,7 +230,9 @@ class Hand:
         self.targets = self.position(tips, now, shift)
         while self.history and now - self.history[0].time > 0.21:
             self.history.popleft()
-        depths = np.maximum([16, 16, 16, 14, 12], scale * threshold * np.array([1, 1, 1, 0.86, 0.73]))
+        depths = np.maximum(
+            [12, 12, 12, 11, 10], min(scale, 155) * threshold * np.array([0.78, 0.78, 0.78, 0.70, 0.62])
+        )
         if gray is None:
             depths.fill(max(16.0, scale * threshold))
         recent = list(self.history)[-3:]
@@ -294,11 +301,13 @@ class Keyboard:
         for obs, t in zip(data, order):
             if t is None:
                 taken = {u.color for u in list(order) + visible if u is not None}
-                t = Hand(1 if 0 in taken else 0)
+                preferred = int(obs[4][4, 0] < obs[4][1, 0])
+                t = Hand(1 - preferred if preferred in taken else preferred)
             for n, gain in t.update(obs, now, self.threshold, gray, self.profiles, self.shift).items():
                 hits[n] = max(hits.get(n, 0), gain)
             visible.append(t)
-        self.tracks = visible + [t for t in tracks if t not in visible][: 2 - len(visible)]
+        colors = {t.color for t in visible}
+        self.tracks = visible + [t for t in tracks if t.color not in colors]
         return visible, hits
 
     def detect(self, result, now, frame):
@@ -309,6 +318,23 @@ class Keyboard:
             if obs is not None:
                 data.append(obs)
                 skeletons.append(xy)
+        if len(data) == 2:
+            a, b = data
+            size = min(a[1], b[1])
+            joint_gap = np.median(np.linalg.norm(skeletons[0] - skeletons[1], axis=1))
+            if dist(a[0], b[0]) < 0.42 * size and joint_gap < 0.44 * size:
+
+                def score(i):
+                    gap = min(
+                        (dist(t.palm, data[i][0]) for t in self.tracks if now - t.last <= 0.12),
+                        default=0,
+                    )
+                    sides = getattr(result, "handedness", None)
+                    confidence = sides[i][0].score if sides and sides[i] else 0
+                    return gap / size - 0.15 * confidence
+
+                best = min(range(2), key=score)
+                data, skeletons = [data[best]], [skeletons[best]]
         visible, hits = self.step(data, now, cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
         for track, xy in zip(visible, skeletons):
             if track.skeleton is None:

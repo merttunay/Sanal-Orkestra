@@ -41,7 +41,6 @@ class Concert:
 
     def move(self, offset):
         self.keyboard.move(offset)
-        self.view.locations.clear()
         self.perform([], {})
 
     def key(self, ch):

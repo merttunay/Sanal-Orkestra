@@ -1,5 +1,4 @@
 from functools import lru_cache
-from math import exp
 from pathlib import Path
 
 import cv2
@@ -139,6 +138,14 @@ def skeleton(frame, hand, show):
         tip = j > 0 and j % 4 == 0
         if not show and not tip:
             continue
+        if tip and show and hand.targets[j // 4 - 1] is not None:
+            close = any(
+                k != j and np.hypot(p[0] - points[k][0], p[1] - points[k][1]) < 22
+                for k in range(4, 21, 4)
+            )
+            if not close:
+                place(frame, marker(j // 4, hand.color, j // 4 - 1 in hand.played), p[0] - 10, p[1] - 10)
+                continue
         r = 5 if tip else 2
         down = tip and j // 4 - 1 in hand.played
         cv2.circle(frame, p, r + 1, INK[::-1], -1, cv2.LINE_AA)
@@ -148,9 +155,6 @@ def skeleton(frame, hand, show):
 
 
 class View:
-    def __init__(self):
-        self.locations = {}
-
     def draw(self, frame, app, hands, now, warning):
         keyboard = app.keyboard
         shift = keyboard.shift
@@ -181,46 +185,6 @@ class View:
             )
         for hand in hands:
             skeleton(frame, hand, app.show_hand)
-        fresh = {}
-        for hand in hands:
-            for j, tip in enumerate(hand.tips):
-                if hand.targets[j] is None:
-                    continue
-                x, y = tip
-                c, i = hand.color, j + 1
-                a, d, last = self.locations.get((c, i), (x, y, now))
-                k = 1 - exp(-max(0, now - last) / 0.023)
-                x, y = a + k * (x - a), d + k * (y - d)
-                fresh[c, i] = (x, y, now)
-        slots = []
-        for (c, i), (x, y, _) in sorted(fresh.items()):
-            options = [
-                (min(W - 12, max(12, x + dx)), max(64, y - 21 - 22 * row))
-                for row in range(4)
-                for dx in (0, -23, 23, -46, 46)
-            ]
-            px, py = next(
-                (
-                    (a, b)
-                    for a, b in options
-                    if all((a - u) ** 2 + (b - v) ** 2 >= 22**2 for u, v in slots)
-                ),
-                options[0],
-            )
-            slots.append((px, py))
-            if abs(px - x) > 10 or abs(py - y) > 25:
-                cv2.line(
-                    frame,
-                    (round(x), round(y) - 5),
-                    (round(px), round(py)),
-                    COLORS[c][::-1],
-                    1,
-                    cv2.LINE_AA,
-                )
-            pressed = any(h.color == c and i - 1 in h.played for h in hands)
-            place(frame, marker(i, c, pressed), round(px) - 10, round(py) - 10)
-        self.locations = fresh
-
         caption(frame, "C   " + ("İptal" if keyboard.calibration else "El ayarı"), 78, 16)
         message = warning or keyboard.prompt
         if not message and now < app.until:

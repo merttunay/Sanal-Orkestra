@@ -2,6 +2,29 @@ import cv2
 import numpy as np
 
 
+def match_tip(previous, current, point, target):
+    x, y = map(round, point)
+    u, v = map(round, target)
+    if (
+        min(x, y, u, v) < 24
+        or max(x, u) + 24 >= previous.shape[1]
+        or max(y, v) + 24 >= previous.shape[0]
+    ):
+        return None
+    patch = previous[y - 18 : y + 19, x - 18 : x + 19]
+    if patch.std() < 3:
+        return None
+    static = current[y - 18 : y + 19, x - 18 : x + 19]
+    if cv2.matchTemplate(static, patch, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.66:
+        return None
+    search = current[v - 24 : v + 25, u - 24 : u + 25]
+    scores = cv2.matchTemplate(search, patch, cv2.TM_CCOEFF_NORMED)
+    _, score, _, (dx, dy) = cv2.minMaxLoc(scores)
+    if score >= 0.84 and 0 < dx < 12 and 0 < dy < 12:
+        return u + dx - 6 - x, v + dy - 6 - y
+    return None
+
+
 def motion(previous, current, tips, joints, scale, next_tips, next_joints):
     radius = np.clip(scale * 0.055, 3, 9)
     offsets = np.array([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0, 0.5], [0, -0.5]]) * radius
@@ -38,6 +61,11 @@ def motion(previous, current, tips, joints, scale, next_tips, next_joints):
     vectors = np.array(
         [np.median(v[ok], axis=0) if ok.sum() >= 3 else [np.nan, np.nan] for v, ok in zip(shifts, valid)]
     )
+    for i in range(5):
+        if not np.isfinite(vectors[i]).all() and next_tips[i, 1] - tips[i, 1] >= 8:
+            shift = match_tip(previous, current, tips[i], next_tips[i])
+            if shift is not None:
+                vectors[i] = shift
     roots = vectors[5:]
     reliable = roots[np.isfinite(roots).all(axis=1)]
     base = np.median(reliable, axis=0) if len(reliable) >= 2 else np.zeros(2)
