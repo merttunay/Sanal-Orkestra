@@ -144,10 +144,10 @@ def skeleton(frame, hand, show):
                 for k in range(4, 21, 4)
             )
             if not close:
-                place(frame, marker(j // 4, hand.color, j // 4 - 1 in hand.played), p[0] - 10, p[1] - 10)
+                place(frame, marker(j // 4, hand.color, j // 4 - 1 in hand.held), p[0] - 10, p[1] - 10)
                 continue
         r = 5 if tip else 2
-        down = tip and j // 4 - 1 in hand.played
+        down = tip and j // 4 - 1 in hand.held
         cv2.circle(frame, p, r + 1, INK[::-1], -1, cv2.LINE_AA)
         cv2.circle(frame, p, r, GOLD[::-1] if down else color, -1, cv2.LINE_AA)
         if tip and not down:
@@ -159,30 +159,17 @@ class View:
         keyboard = app.keyboard
         shift = keyboard.shift
         top = TOP + shift
-        active = {n: c for n, (time, c) in app.flash.items() if 0 <= now - time < 0.105}
+        active = app.down
         markers = {}
-        for hand in hands:
-            for i, n in enumerate(hand.targets):
-                if n is None:
-                    continue
-                if i in hand.played:
-                    active[n] = hand.color
-                markers.setdefault(n, []).append((hand.color, i + 1, i in hand.played))
+        for hand in sorted(hands, key=lambda h: h.color):
+            for n in hand.targets:
+                if n is not None:
+                    markers.setdefault(n, hand.color)
         cv2.rectangle(frame, (16, top - 7), (1104, top + 3), INK[::-1], -1)
         cv2.line(frame, (21, top - 2), (1099, top - 2), (85, 84, 174), 2)
         for n, (x, y, _, _) in KEYS.items():
-            hover = markers[n][0][0] if n in markers else -1
-            place(
-                frame,
-                key_image(
-                    n,
-                    active.get(n, -1),
-                    app.labels,
-                    hover,
-                ),
-                x,
-                y + shift,
-            )
+            key = key_image(n, active.get(n, -1), app.labels, markers.get(n, -1))
+            place(frame, key, x, y + shift)
         for hand in hands:
             skeleton(frame, hand, app.show_hand)
         caption(frame, "C   " + ("İptal" if keyboard.calibration else "El ayarı"), 78, 16)

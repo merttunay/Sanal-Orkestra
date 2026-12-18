@@ -125,14 +125,14 @@ app.keyboard = Keyboard()
 for i, obs in enumerate(play(base, [1])[:12]):
     controllers, events = app.keyboard.step([obs], i / 30)
     app.perform(controllers, events)
-assert app.down == {10}
+assert set(app.down) == {10}
 for i in (12, 13):
     controllers, events = app.keyboard.step([], i / 30)
     app.perform(controllers, events)
-    assert app.down == {10}
+    assert set(app.down) == {10}
 controllers, events = app.keyboard.step([model(base, [0, 32, 0, 0, 0])], 14 / 30)
 app.perform(controllers, events)
-assert app.down == {10} and not events
+assert set(app.down) == {10} and not events
 for i in range(15, 21):
     controllers, events = app.keyboard.step([], i / 30)
     app.perform(controllers, events)

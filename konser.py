@@ -17,9 +17,8 @@ class Concert:
         self.sound = Sound()
         self.view = View()
         self.show_hand = True
-        self.flash = {}
         self.labels = True
-        self.down = set()
+        self.down = {}
         self.hands = []
         self.message("Parmaklarını tuşların üzerine getir   •   Boşluk ile hizala", 5)
 
@@ -29,15 +28,16 @@ class Concert:
 
     def perform(self, hands, hits):
         self.hands = hands
-        pressed = {h.targets[i]: h.color for h in self.keyboard.tracks for i in h.played}
-        pressed.update({h.targets[i]: h.color for h in hands for i in h.played})
-        for n in self.down - pressed.keys():
+        pressed = {}
+        for hand in sorted(self.keyboard.tracks, key=lambda h: h.color):
+            for note, _ in hand.held.values():
+                pressed.setdefault(note, hand.color)
+        for n in self.down.keys() - pressed.keys():
             self.sound.release(n)
         for n, gain in hits.items():
             if n in pressed and n not in self.down:
-                self.flash[n] = (monotonic(), pressed[n])
                 self.sound.play(n, gain)
-        self.down = set(pressed)
+        self.down = pressed
 
     def move(self, offset):
         self.keyboard.move(offset)
@@ -46,7 +46,8 @@ class Concert:
     def key(self, ch):
         if ch == "x":
             self.sound.mute()
-            self.flash.clear()
+            self.keyboard.tracks.clear()
+            self.down.clear()
         elif ch == "v":
             self.show_hand = not self.show_hand
         elif ch == " ":

@@ -26,7 +26,7 @@ def run(frames, fps=30):
     for i, frame in enumerate(frames):
         hands, hits = keys.step(frame, i / fps)
         for n in hits:
-            assert any(h.targets[j] == n for h in hands for j in h.played)
+            assert any(h.targets[j] == n for h in hands for j in h.held)
         if hits:
             notes.append(sorted(hits))
     return notes
@@ -68,12 +68,34 @@ for i, frame_data in enumerate(tap()):
     app.perform(hands, hits)
     app.draw(frame.copy(), hands, monotonic())
     if hits:
-        assert app.down == {12}
+        assert set(app.down) == {12}
         samples = np.zeros((256, 1), np.float32)
         app.sound.audio(samples, 256, None, None)
         assert np.max(abs(samples)) > 0
-assert 12 in app.flash
+assert not app.down
 print("OK: slide, repeated taps, chords, missed frames, 25 keys, audio, drawing")
+
+rest = frame.copy()
+app.draw(rest, [], monotonic())
+for i, data in enumerate(tap((0, 2, 4))):
+    hands, hits = app.keyboard.step(data, 1 + i / 30)
+    app.perform(hands, hits)
+    image = frame.copy()
+    app.draw(image, hands, monotonic())
+    label = np.s_[H - 55 :, 250:870]
+    assert np.array_equal(image[label], rest[label]) == (not app.down)
+assert not app.down
+
+for i, data in enumerate(tap()[:10]):
+    hands, hits = app.keyboard.step(data * 2, 2 + i / 30)
+    app.perform(hands, hits)
+assert app.down == {12: 0}
+app.keyboard.tracks.reverse()
+app.perform(hands, hits)
+assert app.down == {12: 0}
+app.key("x")
+assert not app.down and not app.keyboard.tracks
+print("OK: chord labels, shared key color and mute")
 
 for direction in (1, -1):
     kb = Keyboard()

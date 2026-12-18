@@ -55,7 +55,6 @@ class Hand:
         self.history = deque(maxlen=20)
         self.held = {}
         self.release = np.zeros(5, dtype=int)
-        self.played = set()
         self.last_hit = np.full(5, -1.0)
         self.blocked = np.full(5, -1.0)
         self.pending = {}
@@ -73,7 +72,6 @@ class Hand:
         self.reset_motion()
         self.targets = [None] * 5
         self.held.clear()
-        self.played.clear()
         self.last_hit.fill(-1)
         self.blocked.fill(-1)
 
@@ -100,7 +98,6 @@ class Hand:
             self.held[i] = (n, bottom)
             return
         del self.held[i]
-        self.played.discard(i)
         self.targets[i] = self.aims[i].note
 
     def strike(self, i, current, depth, flow):
@@ -209,7 +206,6 @@ class Hand:
                 continue
             self.held[i] = (n, max(bottom, current.smooth[i]))
             self.release[i] = 0
-            self.played.add(i)
             self.targets[i] = n
             hits[n] = max(hits.get(n, 0), min(1.0, 0.48 + speed / self.scale * 0.25))
             for k in (i - 1, i + 1):
