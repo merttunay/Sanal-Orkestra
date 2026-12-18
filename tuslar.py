@@ -2,6 +2,7 @@ from collections import deque
 from dataclasses import dataclass
 from itertools import permutations
 from math import dist
+from statistics import median
 
 import cv2
 import numpy as np
@@ -40,6 +41,7 @@ def measure(xy):
 class Frame:
     time: float
     tips: np.ndarray
+    raw: np.ndarray
     smooth: np.ndarray
     palm: np.ndarray
     gray: object
@@ -54,7 +56,6 @@ class Hand:
         self.last = -1
         self.history = deque(maxlen=20)
         self.held = {}
-        self.release = np.zeros(5, dtype=int)
         self.last_hit = np.full(5, -1.0)
         self.blocked = np.full(5, -1.0)
         self.pending = {}
@@ -66,7 +67,6 @@ class Hand:
         self.aims = [Aim() for _ in range(5)]
         self.history.clear()
         self.pending.clear()
-        self.release.fill(0)
 
     def align(self):
         self.reset_motion()
@@ -89,13 +89,12 @@ class Hand:
 
     def lift(self, i, height, depth):
         n, bottom = self.held[i]
-        bottom = max(height, bottom)
-        if bottom - height >= depth * 0.66:
-            self.release[i] += 1
-        else:
-            self.release[i] = 0
-        if self.release[i] < 2 and bottom - height < depth * 1.06:
-            self.held[i] = (n, bottom)
+        if not self.history:
+            return
+        previous = self.history[-2].raw[i] if len(self.history) > 1 else bottom
+        height = median((previous, self.history[-1].raw[i], height))
+        if bottom - height < depth * 0.75:
+            self.held[i] = (n, bottom + 0.25 * max(0, height - bottom))
             return
         del self.held[i]
         self.targets[i] = self.aims[i].note
@@ -205,7 +204,6 @@ class Hand:
                 self.targets[i] = self.aims[i].note
                 continue
             self.held[i] = (n, max(bottom, current.smooth[i]))
-            self.release[i] = 0
             self.targets[i] = n
             hits[n] = max(hits.get(n, 0), min(1.0, 0.48 + speed / self.scale * 0.25))
             for k in (i - 1, i + 1):
@@ -237,11 +235,11 @@ class Hand:
         rest = np.median([h.smooth for h in recent], axis=0) if recent else heights
         alpha = min(0.94, max(0.54, 1 - np.exp(-44 * (now - recent[-1].time)))) if recent else 1
         smooth = heights if not recent else alpha * heights + (1 - alpha) * recent[-1].smooth
-        current = Frame(now, tips, smooth, palm, gray, joints, rest, tuple(self.targets))
+        current = Frame(now, tips, heights, smooth, palm, gray, joints, rest, tuple(self.targets))
         flow = {}
         for i in range(5):
             if i in self.held:
-                self.lift(i, smooth[i], depths[i])
+                self.lift(i, heights[i], depths[i])
             elif (
                 i not in self.pending
                 and now - self.last_hit[i] > 0.13

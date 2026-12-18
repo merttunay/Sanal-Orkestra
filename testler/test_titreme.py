@@ -60,3 +60,19 @@ for fps in (15, 30, 60):
     assert simulate(pattern, lambda d: d * 0, fps) == []
     assert simulate(pattern, lambda d: d * 0.1, fps) == []
 print("OK: optical flow, still hand, jitter, taps, repeated notes, chords, 15/30/60 fps")
+
+for fps in (15, 24, 30, 60):
+    for spike in (0, 8, 12, 16, 44, 48, 52, 60):
+        kb = Keyboard()
+        events = []
+        held_frame = frame(observation([0, 0, 32, 0, 0]))
+        pressed = [0] * 10 + [6, 14, 22] + [32] * 12 + [spike] + [32] * 8
+        for i, d in enumerate(pressed + [18, 6, 0, 0]):
+            obs = observation([0, 0, d, 0, 0])
+            holding = 20 <= i < len(pressed)
+            hands, hits = kb.step([obs], i / fps, held_frame if holding else frame(obs))
+            events.extend(hits)
+            if holding:
+                assert 2 in hands[0].held, (fps, spike, i)
+        assert events == [12] and not hands[0].held, (fps, spike, events)
+print("OK: 32 single-frame tracking errors during held notes")
