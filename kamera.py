@@ -4,6 +4,13 @@ import cv2
 import mediapipe as mp
 
 
+def open_camera():
+    camera = cv2.VideoCapture(0)
+    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+    return camera
+
+
 def tracker():
     path = Path(__file__).with_name("hand_landmarker.task")
     options = mp.tasks.vision.HandLandmarkerOptions(

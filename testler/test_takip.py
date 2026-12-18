@@ -1,8 +1,7 @@
 import cv2
-from test_titreme import observation
 import numpy as np
 from test_sira import hand, base, result, blank
-from test_titreme import simulate, tap
+from test_titreme import frame, observation, simulate, tap
 from tuslar import Keyboard
 
 kb = Keyboard()
@@ -47,3 +46,29 @@ for contrast in [80, 25, 14, 10]:
                 events.extend(hits)
             assert events == ([12] if moving else []), (contrast, amount, moving, events)
 print("OK: 16 low-contrast and static sequences")
+
+
+def after_gap(fps, missing, lead):
+    kb = Keyboard()
+    events = []
+    sequence = [0] * 12 + lead + [None] * missing + [32] * 12
+    for i, depth in enumerate(sequence):
+        if depth is None:
+            _, hits = kb.step([], i / fps)
+        else:
+            obs = observation([0, 0, depth, 0, 0])
+            _, hits = kb.step([obs], i / fps, frame(obs))
+        events.extend(hits)
+    assert not events, (fps, missing, lead, events)
+    for i, d in enumerate(tap):
+        obs = observation(d)
+        _, hits = kb.step([obs], len(sequence) / fps + i / 30, frame(obs))
+        events.extend(hits)
+    assert events == [12], (fps, missing, lead, events)
+
+
+for fps in (24, 30, 60):
+    for missing in (1, 2, 3):
+        after_gap(fps, missing, [])
+        after_gap(fps, missing, [6, 13, 25])
+print("OK: 18 tracking gaps, interrupted strikes and fresh taps")

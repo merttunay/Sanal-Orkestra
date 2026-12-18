@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 import sounddevice as sd
 from klavye import W, H, TOP
-from kamera import tracker, fingers
+from kamera import fingers, open_camera, tracker
 from tuslar import Keyboard
 from gorunum import View, INK
 from ses import Sound
@@ -88,9 +88,7 @@ class Concert:
 
 def main():
     app = Concert()
-    camera = cv2.VideoCapture(0)
-    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+    camera = open_camera()
     stream = None
     try:
         try:
@@ -121,8 +119,7 @@ def main():
                     if learning and app.keyboard.calibration is None:
                         app.message("El ayarlandı   •   Diğer el için C", 3)
                 else:
-                    app.keyboard.tracks.clear()
-                    hands, hits = [], {}
+                    hands, hits = app.keyboard.step([], now)
                     frame = np.full((H, W, 3), INK, np.uint8)
                     warning = "Kamera açılamadı   •   R ile yeniden dene"
                 app.perform(hands, hits)
@@ -133,7 +130,7 @@ def main():
                     break
                 if key in (ord("r"), ord("R")) and not ok:
                     camera.release()
-                    camera = cv2.VideoCapture(0)
+                    camera = open_camera()
                 elif key != 255:
                     app.key(chr(key).lower())
     finally:

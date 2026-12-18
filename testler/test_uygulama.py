@@ -1,7 +1,7 @@
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import numpy as np
 
@@ -29,6 +29,8 @@ def run():
         image = frames.call_args.args[1]
         assert image.shape == (630, 1120, 3) and np.ptp(image) > 100
         assert devices.call_count == camera.release.call_count == 2
+        settings = [call(cv.CAP_PROP_FRAME_WIDTH, 1280), call(cv.CAP_PROP_FRAME_HEIGHT, 720)]
+        assert camera.set.call_args_list == settings * 2
         stream.return_value.start.assert_called_once()
         stream.return_value.close.assert_called_once()
         click = cv.setMouseCallback.call_args.args[1]

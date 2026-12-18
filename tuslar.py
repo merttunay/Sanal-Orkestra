@@ -52,10 +52,7 @@ class Hand:
     def __init__(self, color):
         self.color = color
         self.last = -1
-        self.skeleton = None
         self.history = deque(maxlen=20)
-        self.aims = [Aim() for _ in range(5)]
-        self.targets = [None] * 5
         self.held = {}
         self.release = np.zeros(5, dtype=int)
         self.played = set()
@@ -63,15 +60,22 @@ class Hand:
         self.blocked = np.full(5, -1.0)
         self.pending = {}
         self.started = -1
+        self.align()
 
-    def align(self):
+    def reset_motion(self):
+        self.skeleton = None
         self.aims = [Aim() for _ in range(5)]
         self.history.clear()
+        self.pending.clear()
+        self.release.fill(0)
+
+    def align(self):
+        self.reset_motion()
         self.targets = [None] * 5
         self.held.clear()
         self.played.clear()
-        self.pending.clear()
-        self.release.fill(0)
+        self.last_hit.fill(-1)
+        self.blocked.fill(-1)
 
     def position(self, tips, now, shift):
         notes = []
@@ -216,16 +220,14 @@ class Hand:
 
     def update(self, obs, now, threshold, gray=None, profiles=None, shift=0):
         palm, scale, tips, heights, joints = obs
-        if (
-            self.last < 0
-            or now - self.last > 0.12
+        if self.last >= 0 and (
+            now - self.last > 0.12
             or dist(palm, self.palm) > 0.55 * scale
             or abs(scale - self.scale) > 0.34 * self.scale
             or self.direction * (joints[4, 0] - joints[1, 0]) < 0
         ):
             self.align()
-            self.direction = 1 if joints[4, 0] > joints[1, 0] else -1
-            self.skeleton = None
+        self.direction = 1 if joints[4, 0] > joints[1, 0] else -1
         self.last, self.palm, self.scale, self.tips = now, palm, scale, tips
         self.targets = self.position(tips, now, shift)
         while self.history and now - self.history[0].time > 0.21:
@@ -307,7 +309,11 @@ class Keyboard:
                 hits[n] = max(hits.get(n, 0), gain)
             visible.append(t)
         colors = {t.color for t in visible}
-        self.tracks = visible + [t for t in tracks if t.color not in colors]
+        missing = [t for t in tracks if t.color not in colors]
+        for track in missing:
+            if track.history:
+                track.reset_motion()
+        self.tracks = visible + missing
         return visible, hits
 
     def detect(self, result, now, frame):
