@@ -1,0 +1,6 @@
+mediapipe==1.2.3; sys_platform != "linux"
+mediapipe==0.10.31; sys_platform == "linux"
+opencv-contrib-python==5.1.0.95
+numpy==2.5.5
+sounddevice==0.5.6
+Pillow>=10.1
