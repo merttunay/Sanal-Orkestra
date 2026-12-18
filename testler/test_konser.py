@@ -62,14 +62,17 @@ app = Concert()
 assert len(app.sound.samples) == 25
 for wave in app.sound.samples:
     assert np.max(abs(wave)) > 0.01 and np.isfinite(wave).all()
-app.play(12)
-samples = np.zeros((256, 1), np.float32)
-app.sound.audio(samples, 256, None, None)
-assert np.max(abs(samples)) > 0
 frame = np.full((H, W, 3), (100, 125, 150), np.uint8)
 for i, frame_data in enumerate(tap()):
     hands, hits = app.keyboard.step(frame_data, i / 30)
+    app.perform(hands, hits)
     app.draw(frame.copy(), hands, monotonic())
+    if hits:
+        assert app.down == {12}
+        samples = np.zeros((256, 1), np.float32)
+        app.sound.audio(samples, 256, None, None)
+        assert np.max(abs(samples)) > 0
+assert 12 in app.flash
 print("OK: slide, repeated taps, chords, missed frames, 25 keys, audio, drawing")
 
 for direction in (1, -1):

@@ -73,43 +73,40 @@ class Sound:
 
         self.release_curve = np.exp(-np.arange(8300) / 1300).astype("float32")
 
-    def play(self, n, gain=0.84, held=False):
-        self.events.append(("play", n, float(gain), held))
+    def play(self, n, gain=0.84):
+        self.events.append(("play", n, float(gain)))
 
     def release(self, n):
-        self.events.append(("release", n, 0, False))
+        self.events.append(("release", n, 0))
 
     def mute(self):
-        self.events.append(("mute", None, 0, False))
+        self.events.append(("mute", None, 0))
 
     def audio(self, out, frames, timing, status):
         while self.events:
-            action, n, gain, held = self.events.popleft()
-            self.apply(action, n, gain, held)
+            action, n, gain = self.events.popleft()
+            self.apply(action, n, gain)
         self.mix(out, frames)
 
-    def apply(self, action, n, gain, held):
+    def apply(self, action, n, gain):
         for voice in self.voices:
             if action == "mute" or (voice[0] == n and action in ("play", "release")):
-                voice[3] = 0
-                if action in ("mute", "play") and voice[4] is None:
-                    voice[4] = 0
+                if voice[3] is None:
+                    voice[3] = 0
         if action == "play":
-            self.voices.append([n, 0, gain, None if held else 23500, None])
+            self.voices.append([n, 0, gain, None])
 
     def mix(self, out, frames):
         out.fill(0)
         active = []
         for voice in self.voices[-40:]:
-            n, index, gain, stop, fade = voice
+            n, index, gain, fade = voice
             wave = self.samples[n]
-            if fade is None and stop is not None and index >= stop:
-                fade = 0
             part = wave[index : index + frames]
             if fade is not None:
                 envelope = self.release_curve[fade : fade + len(part)]
                 part = part[: len(envelope)] * envelope
-                voice[4] = fade + frames
+                voice[3] = fade + frames
                 if not len(part):
                     continue
             out[: len(part), 0] += part * gain

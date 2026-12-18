@@ -10,7 +10,7 @@ import konser
 
 def run():
     blank = np.full((720, 1280, 3), 77, np.uint8)
-    keys = [ord(key) for key in "rwa1sv2 850n+-cc"] + [27]
+    keys = [ord(key) for key in "rawsedftgyhujk12v 850n+-cc"] + [27]
     with TemporaryDirectory() as tmp, ExitStack() as stack:
         stack.enter_context(patch.object(konser, "__file__", str(Path(tmp) / "konser.py")))
         cv = konser.cv2
@@ -31,9 +31,19 @@ def run():
         assert devices.call_count == camera.release.call_count == 2
         stream.return_value.start.assert_called_once()
         stream.return_value.close.assert_called_once()
+        click = cv.setMouseCallback.call_args.args[1]
+        before = click.__self__.show_hand
+        click(cv.EVENT_MOUSEMOVE, 1010, 590)
+        assert click.__self__.show_hand == before
+        click(cv.EVENT_LBUTTONDOWN, 1010, 590)
+        assert click.__self__.show_hand != before
+        for x in range(22, 1100, 10):
+            for y in (355, 480):
+                click(cv.EVENT_LBUTTONDOWN, x, y)
+                click(cv.EVENT_LBUTTONUP, x, y)
         data = np.zeros((4096, 1), np.float32)
         stream.call_args.kwargs["callback"](data, len(data), None, None)
-        assert np.isfinite(data).all() and np.max(abs(data)) > 0.001
+        assert np.isfinite(data).all() and not np.any(data)
     print(
         "OK: simulated camera, reconnect, real model, window rendering, shortcuts, audio callback, shutdown"
     )

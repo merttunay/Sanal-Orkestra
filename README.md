@@ -23,7 +23,7 @@ python konser.py
 
 ## Kullanım
 
-İki elinizi kameraya gösterip boşluk tuşuyla klavyeyi hizalayın. Parmağınızı hedef tuşun üzerinde kısa bir hareketle aşağı indirin. Yeniden basmak için parmağınızı kaldırın. Bir notayı tutarken aynı elinizle başka bir notaya basabilirsiniz.
+Yalnızca kamerada algılanan parmak basışları ses üretir. İki elinizi kameraya gösterip boşluk tuşuyla klavyeyi hizalayın. Parmağınızı hedef tuşun üzerinde kısa bir hareketle aşağı indirin. Yeniden basmak için parmağınızı kaldırın. Bir notayı tutarken aynı elinizle başka bir notaya basabilirsiniz.
 
 | Tuş | İşlev |
 | --- | --- |
@@ -32,9 +32,6 @@ python konser.py
 | V / N | El iskeletini veya nota adlarını göster ve gizle |
 | + / - | Hassasiyeti değiştir |
 | 8 / 5 / 0 | Klavyeyi yukarı taşı, aşağı taşı veya sıfırla |
-| A S D F G H J K | Beyaz tuşları çal |
-| W E T Y U | Siyah tuşları çal |
-| 1 / 2 | Bilgisayar klavyesinin oktavını seç |
 | X / Esc | Sesi kes veya çık |
 
 ## Basış algılama

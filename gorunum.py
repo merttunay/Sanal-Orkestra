@@ -164,8 +164,6 @@ class View:
                 if i in hand.played:
                     active[n] = hand.color
                 markers.setdefault(n, []).append((hand.color, i + 1, i in hand.played))
-        if app.mouse is not None:
-            active[app.mouse] = 0
         cv2.rectangle(frame, (16, top - 7), (1104, top + 3), INK[::-1], -1)
         cv2.line(frame, (21, top - 2), (1099, top - 2), (85, 84, 174), 2)
         for n, (x, y, _, _) in KEYS.items():

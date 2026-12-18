@@ -1,8 +1,7 @@
-import cv2
 import numpy as np
 
 from ses import Sound
-from test_sira import app, base, hits, model
+from test_sira import base, hits, model
 from tuslar import Keyboard
 
 
@@ -73,22 +72,18 @@ def audio_test():
         return np.max(abs(result))
 
     for n in range(25):
-        s.play(n, 0.8, True)
+        s.play(n, 0.8)
         assert render(10) > 0.001
         s.release(n)
         render(34)
         assert render(2) == 0
     for n in [0, 4, 7, 13, 20, 24]:
-        s.play(n, held=True)
+        s.play(n)
     assert render(12) > 0.01
     s.mute()
     render(35)
     assert render(2) == 0
-    app.click(cv2.EVENT_LBUTTONDOWN, 596, 370)
-    assert app.mouse == 13
-    app.click(cv2.EVENT_LBUTTONUP, 596, 370)
-    assert app.mouse is None
-    print("OK: attacks, release, dynamics, mouse, audio mix")
+    print("OK: attacks, release, dynamics, audio mix")
 
 
 if __name__ == "__main__":

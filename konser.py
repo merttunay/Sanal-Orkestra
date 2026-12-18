@@ -2,7 +2,7 @@ from time import monotonic
 import cv2
 import numpy as np
 import sounddevice as sd
-from klavye import W, H, TOP, LETTERS, key_at, note
+from klavye import W, H, TOP
 from kamera import tracker, fingers
 from tuslar import Keyboard
 from gorunum import View, INK
@@ -19,9 +19,7 @@ class Concert:
         self.show_hand = True
         self.flash = {}
         self.labels = True
-        self.octave = 12
         self.down = set()
-        self.mouse = None
         self.hands = []
         self.message("Parmaklarını tuşların üzerine getir   •   Boşluk ile hizala", 5)
 
@@ -29,22 +27,16 @@ class Concert:
         self.text = text
         self.until = monotonic() + seconds
 
-    def play(self, n, gain=0.84, color=0, held=False):
-        if n is None:
-            return
-        self.flash[n] = (monotonic(), color)
-        self.sound.play(n, gain, held)
-
     def perform(self, hands, hits):
         self.hands = hands
         pressed = {h.targets[i]: h.color for h in self.keyboard.tracks for i in h.played}
         pressed.update({h.targets[i]: h.color for h in hands for i in h.played})
         for n in self.down - pressed.keys():
-            if n != self.mouse:
-                self.sound.release(n)
+            self.sound.release(n)
         for n, gain in hits.items():
-            if n not in self.down and n != self.mouse:
-                self.play(n, gain, pressed.get(n, 0), True)
+            if n in pressed and n not in self.down:
+                self.flash[n] = (monotonic(), pressed[n])
+                self.sound.play(n, gain)
         self.down = set(pressed)
 
     def move(self, offset):
@@ -56,8 +48,6 @@ class Concert:
         if ch == "x":
             self.sound.mute()
             self.flash.clear()
-        elif ch in LETTERS:
-            self.play(self.octave + LETTERS.index(ch))
         elif ch == "v":
             self.show_hand = not self.show_hand
         elif ch == " ":
@@ -75,9 +65,6 @@ class Concert:
             self.message("Ayar iptal edildi" if not self.keyboard.calibration else "Bir elini göster")
         elif ch == "n":
             self.labels = not self.labels
-        elif ch in ("1", "2"):
-            self.octave = 0 if ch == "1" else 12
-            self.message("Bilgisayar klavyesi   " + note(self.octave) + " – " + note(self.octave + 12))
         elif ch in ("+", "=", "-"):
             step = 0.015 if ch == "-" else -0.015
             self.keyboard.threshold = max(0.075, min(0.24, self.keyboard.threshold + step))
@@ -86,21 +73,15 @@ class Concert:
             )
 
     def click(self, event, x, y, *args):
-        if event == cv2.EVENT_LBUTTONUP:
-            if self.mouse is not None and self.mouse not in self.down:
-                self.sound.release(self.mouse)
-            self.mouse = None
-        elif event == cv2.EVENT_LBUTTONDOWN:
-            if H - 55 <= y < H - 21:
-                if abs(x - 100) < 76:
-                    self.key(" ")
-                elif abs(x - (W - 110)) < 85:
-                    self.key("v")
-            elif x < 145 and 16 <= y < 50:
-                self.key("c")
-            else:
-                self.mouse = key_at(x, y - self.keyboard.shift)
-                self.play(self.mouse, held=True)
+        if event != cv2.EVENT_LBUTTONDOWN:
+            return
+        if H - 55 <= y < H - 21:
+            if abs(x - 100) < 76:
+                self.key(" ")
+            elif abs(x - (W - 110)) < 85:
+                self.key("v")
+        elif x < 145 and 16 <= y < 50:
+            self.key("c")
 
     def draw(self, frame, hands, now, warning=""):
         self.view.draw(frame, self, hands, now, warning)
