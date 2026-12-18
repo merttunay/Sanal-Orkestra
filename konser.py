@@ -8,7 +8,7 @@ from tuslar import Keyboard
 from gorunum import View, INK
 from ses import Sound
 
-WINDOW = "Hava Piyano"
+WINDOW = "Sanal Piyano"
 
 
 class Concert:
@@ -111,9 +111,7 @@ def main():
                 if ok:
                     frame = cv2.resize(cv2.flip(image, 1), (W, H))
                     if not stamp:
-                        print(
-                            "Serbest tuşlar / kamera", image.shape, "ses", stream is not None, flush=True
-                        )
+                        print(WINDOW, "kamera", image.shape, "ses", stream is not None, flush=True)
                     stamp = max(stamp + 1, int(now * 1000))
                     learning = app.keyboard.calibration is not None
                     hands, hits = app.keyboard.detect(fingers(frame, model, stamp), now, frame)
