@@ -11,9 +11,7 @@ from ayrim import Calibration, select
 from dogrula import confirmed, motion
 from klavye import BLACK, LENGTH, TOP, Aim, H, W
 
-
-def observe(hand):
-    return measure(np.array([(p.x * W, p.y * H) for p in hand], dtype=float))
+TRACK_TIMEOUT = 0.12
 
 
 def measure(xy):
@@ -230,7 +228,7 @@ class Hand:
     def update(self, obs, now, threshold, gray=None, profiles=None, shift=0):
         palm, scale, tips, heights, joints = obs
         if self.last >= 0 and (
-            now - self.last > 0.12
+            now - self.last > TRACK_TIMEOUT
             or dist(palm, self.palm) > 0.55 * scale
             or abs(scale - self.scale) > 0.34 * self.scale
             or self.direction * (joints[4, 0] - joints[1, 0]) < 0
@@ -294,7 +292,7 @@ class Keyboard:
                 self.calibration = None
                 self.prompt = ""
             return [], {}
-        tracks = [t for t in self.tracks if now - t.last <= 0.12]
+        tracks = [t for t in self.tracks if now - t.last <= TRACK_TIMEOUT]
 
         def cost(seq):
             total = 0
@@ -341,7 +339,7 @@ class Keyboard:
 
                 def score(i):
                     gap = min(
-                        (dist(t.palm, data[i][0]) for t in self.tracks if now - t.last <= 0.12),
+                        (dist(t.palm, data[i][0]) for t in self.tracks if now - t.last <= TRACK_TIMEOUT),
                         default=0,
                     )
                     sides = getattr(result, "handedness", None)

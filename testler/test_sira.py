@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from gorunum import draw
 from klavye import BLACK, KEYS, H, W, key_at
 from konser import Concert
 from tuslar import Keyboard, measure
@@ -106,7 +107,7 @@ for i in range(8):
     assert len(controllers) == 2 and all(h.skeleton.shape == (21, 2) for h in controllers)
     app.perform(controllers, events)
     frame = blank.copy()
-    app.draw(frame, controllers, i / 30)
+    draw(frame, app, controllers, i / 30)
 app.key("v")
 assert not app.show_hand
 app.key(" ")

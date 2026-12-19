@@ -1,12 +1,14 @@
 from time import monotonic
+
 import cv2
 import numpy as np
 import sounddevice as sd
-from klavye import W, H, TOP
+
+from gorunum import INK, draw
 from kamera import fingers, open_camera, tracker
-from tuslar import Keyboard
-from gorunum import View, INK
+from klavye import TOP, H, W
 from ses import Sound
+from tuslar import Keyboard
 
 WINDOW = "Sanal Piyano"
 
@@ -15,7 +17,6 @@ class Concert:
     def __init__(self):
         self.keyboard = Keyboard()
         self.sound = Sound()
-        self.view = View()
         self.show_hand = True
         self.labels = True
         self.down = {}
@@ -83,9 +84,6 @@ class Concert:
         elif x < 145 and 16 <= y < 50:
             self.key("c")
 
-    def draw(self, frame, hands, now, warning=""):
-        self.view.draw(frame, self, hands, now, warning)
-
 
 def main():
     app = Concert()
@@ -122,7 +120,7 @@ def main():
                     frame = np.full((H, W, 3), INK, np.uint8)
                     warning = "Kamera açılamadı   •   R ile yeniden dene"
                 app.perform(hands, hits)
-                app.draw(frame, hands, monotonic(), warning)
+                draw(frame, app, hands, now, warning)
                 cv2.imshow(WINDOW, frame)
                 key = cv2.waitKey(3 if ok else 50) & 255
                 if key == 27 or cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:

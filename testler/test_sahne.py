@@ -1,7 +1,7 @@
 import numpy as np
+from test_sira import hand, measure, model
 
 from klavye import Aim
-from test_sira import hand, measure, model
 from tuslar import Keyboard
 
 

@@ -1,6 +1,4 @@
 from contextlib import ExitStack
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, call, patch
 
 import numpy as np
@@ -11,8 +9,7 @@ import konser
 def run():
     blank = np.full((720, 1280, 3), 77, np.uint8)
     keys = [ord(key) for key in "rawsedftgyhujk12v 850n+-cc"] + [27]
-    with TemporaryDirectory() as tmp, ExitStack() as stack:
-        stack.enter_context(patch.object(konser, "__file__", str(Path(tmp) / "konser.py")))
+    with ExitStack() as stack:
         cv = konser.cv2
         devices = stack.enter_context(patch.object(cv, "VideoCapture"))
         camera = devices.return_value

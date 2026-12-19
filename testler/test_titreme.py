@@ -1,8 +1,6 @@
-from types import SimpleNamespace
-
 import numpy as np
 
-from tuslar import Keyboard, observe
+from tuslar import Keyboard, measure
 
 
 def observation(d):
@@ -14,7 +12,7 @@ def observation(d):
         h[n - 1] = [x, 289 + 0.7 * d[i]]
         h[n] = [x, 270 + d[i]]
     h += [0, 196]
-    return observe([SimpleNamespace(x=x / 1120, y=y / 630) for x, y in h])
+    return measure(h)
 
 
 rng = np.random.default_rng(7)

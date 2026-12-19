@@ -153,32 +153,29 @@ def skeleton(frame, hand, show):
             cv2.circle(frame, p, 2, INK[::-1], -1, cv2.LINE_AA)
 
 
-class View:
-    def draw(self, frame, app, hands, now, warning):
-        keyboard = app.keyboard
-        shift = keyboard.shift
-        top = TOP + shift
-        markers = {}
-        for hand in sorted(hands, key=lambda h: h.color):
-            for n in hand.targets:
-                if n is not None:
-                    markers.setdefault(n, hand.color)
-        cv2.rectangle(frame, (16, top - 7), (1104, top + 3), INK[::-1], -1)
-        cv2.line(frame, (21, top - 2), (1099, top - 2), (85, 84, 174), 2)
-        for n, (x, y, _, _) in KEYS.items():
-            key = key_image(n, app.down.get(n, -1), app.labels, markers.get(n, -1))
-            place(frame, key, x, y + shift)
-        for hand in hands:
-            skeleton(frame, hand, app.show_hand)
-        caption(frame, "C   " + ("İptal" if keyboard.calibration else "El ayarı"), 78, 16)
-        message = warning or keyboard.prompt
-        if not message and now < app.until:
-            message = app.text
-        if not message and not hands:
-            message = "Ellerini kameraya göster"
-        if message:
-            caption(frame, message, W // 2, 16, bool(warning))
-        caption(frame, "Boşluk   Hizala", 100, H - 55)
-        caption(
-            frame, "V   " + ("İskeleti gizle" if app.show_hand else "İskeleti göster"), W - 110, H - 55
-        )
+def draw(frame, app, hands, now, warning=""):
+    keyboard = app.keyboard
+    shift = keyboard.shift
+    top = TOP + shift
+    markers = {}
+    for hand in sorted(hands, key=lambda h: h.color):
+        for n in hand.targets:
+            if n is not None:
+                markers.setdefault(n, hand.color)
+    cv2.rectangle(frame, (16, top - 7), (1104, top + 3), INK[::-1], -1)
+    cv2.line(frame, (21, top - 2), (1099, top - 2), (85, 84, 174), 2)
+    for n, (x, y, _, _) in KEYS.items():
+        key = key_image(n, app.down.get(n, -1), app.labels, markers.get(n, -1))
+        place(frame, key, x, y + shift)
+    for hand in hands:
+        skeleton(frame, hand, app.show_hand)
+    caption(frame, "C   " + ("İptal" if keyboard.calibration else "El ayarı"), 78, 16)
+    message = warning or keyboard.prompt
+    if not message and now < app.until:
+        message = app.text
+    if not message and not hands:
+        message = "Ellerini kameraya göster"
+    if message:
+        caption(frame, message, W // 2, 16, bool(warning))
+    caption(frame, "Boşluk   Hizala", 100, H - 55)
+    caption(frame, "V   " + ("İskeleti gizle" if app.show_hand else "İskeleti göster"), W - 110, H - 55)

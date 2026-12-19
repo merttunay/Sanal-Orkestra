@@ -1,11 +1,11 @@
 from time import monotonic
-from types import SimpleNamespace
 
 import numpy as np
 
+from gorunum import draw
 from klavye import BLACK, KEYS, H, W, key_at
 from konser import Concert
-from tuslar import Keyboard, observe
+from tuslar import Keyboard, measure
 
 
 def model(dx=0, dy=0, downs=(0, 0, 0, 0, 0), shake=0):
@@ -17,7 +17,7 @@ def model(dx=0, dy=0, downs=(0, 0, 0, 0, 0), shake=0):
         hand[tip - 1] = [x, 296 + downs[i] * 0.68]
         hand[tip] = [x + shake, 266 + downs[i]]
     hand += [dx, dy + 200]
-    return observe([SimpleNamespace(x=x / W, y=y / H) for x, y in hand])
+    return measure(hand)
 
 
 def run(frames, fps=30):
@@ -55,7 +55,7 @@ assert run(
 assert run(idle + [[model(downs=[0, d * 0.55, d, 0, 0])] for d in (6, 16, 27, 36, 35)]) == [[12]]
 assert run(idle + [[model(dx=12 * i, downs=[0, 0, 6 * i, 0, 0])] for i in range(8)]) == []
 assert run(idle + [[model(shake=i % 5, downs=[0, i % 6, 0, 0, 0])] for i in range(150)]) == []
-for n, (x, y, r, b) in KEYS.items():
+for n, (x, _, r, b) in KEYS.items():
     assert key_at((x + r) // 2, b - 16) == n
     assert run(tap(dx=(x + r) // 2 - 560, dy=-126 if n in BLACK else 0)) == [[n]], n
 app = Concert()
@@ -66,7 +66,7 @@ frame = np.full((H, W, 3), (100, 125, 150), np.uint8)
 for i, frame_data in enumerate(tap()):
     hands, hits = app.keyboard.step(frame_data, i / 30)
     app.perform(hands, hits)
-    app.draw(frame.copy(), hands, monotonic())
+    draw(frame.copy(), app, hands, monotonic())
     if hits:
         assert set(app.down) == {12}
         samples = np.zeros((256, 1), np.float32)
@@ -81,7 +81,7 @@ for count, fingers in enumerate(((2,), (0, 2, 4)), start=1):
         hands, hits = app.keyboard.step(data, count + i / 30)
         app.perform(hands, hits)
         image = frame.copy()
-        app.draw(image, hands, monotonic())
+        draw(image, app, hands, monotonic())
         assert np.array_equal(image[footer], frame[footer])
         if i == 0:
             resting = image
@@ -123,5 +123,5 @@ for i in range(10):
     assert len(set(hands[0].targets)) == 1
     assert len(hands[0].targets) == 5
     assert not hits
-app.draw(frame, hands, monotonic())
+draw(frame, app, hands, monotonic())
 print("OK: folded fingertips, reversed hands, overlapping hands")

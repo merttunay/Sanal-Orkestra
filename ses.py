@@ -90,9 +90,8 @@ class Sound:
 
     def apply(self, action, n, gain):
         for voice in self.voices:
-            if action == "mute" or (voice[0] == n and action in ("play", "release")):
-                if voice[3] is None:
-                    voice[3] = 0
+            if voice[3] is None and (action == "mute" or voice[0] == n):
+                voice[3] = 0
         if action == "play":
             self.voices.append([n, 0, gain, None])
 

@@ -1,9 +1,9 @@
 import numpy as np
-
-from konser import Concert
-from klavye import H, W, key_at
-from ses import Sound
 from test_sira import base, hand, hits, model, result
+
+from klavye import H, W, key_at
+from konser import Concert
+from ses import Sound
 from tuslar import Keyboard
 
 
@@ -49,7 +49,7 @@ def image_test():
             for real in (True, False):
                 kb = Keyboard()
                 notes = []
-                for j, t in enumerate(np.arange(0, 0.9, 1 / fps)):
+                for t in np.arange(0, 0.9, 1 / fps):
                     dy = np.clip(min(t - 0.28, 0.58 - t) / 0.13, 0, 1) * 36
                     obs = model(base, [dy if k in combination else 0 for k in range(5)])
                     im = draw(obs if real else model(base))

@@ -10,7 +10,7 @@ LEFT = 20
 WIDTH = 72
 WHITE = [i for i in range(25) if i % 12 in (0, 2, 4, 5, 7, 9, 11)]
 BLACK = [i for i in range(25) if i not in WHITE]
-NAMES = "Do Do# Re Re# Mi Fa Fa# Sol Sol# La La# Si".split()
+NAMES = ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"]
 KEYS = {
     n: (LEFT + 1 + i * WIDTH, TOP, LEFT + (i + 1) * WIDTH - 2, TOP + LENGTH - 1)
     for i, n in enumerate(WHITE)

@@ -1,7 +1,8 @@
 import cv2
 import numpy as np
-from test_sira import hand, base, result, blank
+from test_sira import base, blank, hand, result
 from test_titreme import frame, observation, simulate, tap
+
 from tuslar import Keyboard
 
 kb = Keyboard()

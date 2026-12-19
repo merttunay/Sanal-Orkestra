@@ -1,6 +1,6 @@
 import numpy as np
-
 from test_titreme import frame, observation, simulate, tap, trace
+
 from tuslar import Keyboard
 
 
