@@ -4,6 +4,8 @@ from pathlib import Path
 
 import numpy as np
 
+from calgilar import DRUMS, GUITAR, PIANO
+
 RATE = 44100
 DLS = Path("/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
 
@@ -50,9 +52,9 @@ def synthetic_band():
         phase = 2 * np.pi * (freq * t + 2 * (1 - np.exp(-65 * t)))
         body = np.sin(phase) if freq else 0
         texture = noise if freq else metal
-        bank[1, i] = sample((body + hiss * texture) * np.exp(-decay * t))
-    bank[1, 5] = sample(metal * np.exp(-5 * t))
-    bank[1, 6] = sample((np.sin(2 * np.pi * 870 * t) + 0.21 * noise) * np.exp(-42 * t))
+        bank[DRUMS, i] = sample((body + hiss * texture) * np.exp(-decay * t))
+    bank[DRUMS, 5] = sample(metal * np.exp(-5 * t))
+    bank[DRUMS, 6] = sample((np.sin(2 * np.pi * 870 * t) + 0.21 * noise) * np.exp(-42 * t))
     t = np.arange(88200) / 44100
     for midi in range(40, 70):
         phase = 2 * np.pi * 440 * 2 ** ((midi - 69) / 12) * t
@@ -61,7 +63,7 @@ def synthetic_band():
             for k in range(1, 11)
         )
         wave += rng.normal(size=len(t)) * 0.1 * np.exp(-120 * t)
-        bank[2, midi] = sample(wave * np.minimum(1, t * 800))
+        bank[GUITAR, midi] = sample(wave * np.minimum(1, t * 800))
     return bank
 
 
@@ -143,19 +145,25 @@ def library(path=DLS):
             sources.append("Mac")
         except errors:
             sources.append("sentez")
-            if mode == 0:
+            if mode == PIANO:
                 waves = [tone(n - 60) for n in notes]
             else:
                 if fallback is None:
                     fallback = synthetic_band()
-                waves = [fallback[mode, m if mode == 2 else i] for i, m in enumerate(notes)]
+                waves = [fallback[mode, m if mode == GUITAR else i] for i, m in enumerate(notes)]
         for i, wave in enumerate(waves):
-            key = i if mode == 0 else (mode, notes[i] if mode == 2 else i)
-            wave = wave * (0.76, 1.0, 0.55)[mode]
-            width = 5 if mode == 1 else 9
+            if mode == PIANO:
+                key = i
+                wave = wave * 0.76
+            elif mode == GUITAR:
+                key = (GUITAR, notes[i])
+                wave = wave * 0.55
+            else:
+                key = (DRUMS, i)
+            width = 5 if mode == DRUMS else 9
             soft = np.convolve(wave, np.ones(width, dtype="float32") / width, mode="same")
             bank[key] = (0.65 * soft + 0.35 * wave, wave)
-            if mode == 1:
+            if mode == DRUMS:
                 t = np.arange(len(wave))
                 bank[key] += tuple(
                     np.interp(t * 1.006, t, w, right=0).astype("float32") for w in bank[key]

@@ -1,5 +1,6 @@
 from bisect import bisect_right
 
+PIANO, DRUMS, GUITAR = range(3)
 MODES = ("Piyano", "Bateri", "Gitar")
 PADS = ("Hi-hat", "Trampet", "Bas davul", "Tom", "Crash")
 STRINGS = (40, 45, 50, 55, 59, 64)
@@ -17,6 +18,8 @@ CHORDS = {
 }
 CHORD_X = dict(zip(CHORDS, PAD_X, strict=True))
 CHORD_Y = 145
+INDEX_TIP, INDEX_JOINT = 8, 7
+MIN_HIT_INTERVAL = 0.055
 
 
 def velocity(speed):
@@ -30,16 +33,31 @@ def crossings(anchors, lines, x, y, now, joint):
             continue
         old = anchors.get(i)
         anchors[i] = (x, y, now, joint)
-        if old is None or (old[1] > line) == (y > line):
+        if old is None:
             continue
-        dx, dy, dt = x - old[0], y - old[1], now - old[2]
+        old_x, old_y, old_time, old_joint = old
+        if (old_y > line) == (y > line):
+            continue
+        dx, dy, dt = x - old_x, y - old_y, now - old_time
         if not 0 < dt <= 0.21 or abs(dx) > 1.4 * abs(dy) + 4:
             continue
-        if (joint - old[3]) * dy < 0.15 * dy * dy:
+        if (joint - old_joint) / dy < 0.15:
             continue
-        fraction = (line - old[1]) / dy
-        hits.append((old[2] + fraction * dt, i, old[0] + fraction * dx, dy / dt))
+        fraction = (line - old_y) / dy
+        hit_time = old_time + fraction * dt
+        hit_x = old_x + fraction * dx
+        hits.append((hit_time, i, hit_x, dy / dt))
     return sorted(hits)
+
+
+def chord_at(hands):
+    for hand in hands:
+        x, y = hand.skeleton[INDEX_TIP]
+        if abs(y - CHORD_Y) <= 32:
+            for name, center in CHORD_X.items():
+                if abs(x - center) <= 94:
+                    return name
+    return None
 
 
 class Player:
@@ -54,13 +72,7 @@ class Player:
         self.contact = -1
 
     def grip(self, hands, now, sound):
-        chosen = None
-        for hand in hands:
-            x, y = hand.skeleton[8]
-            if abs(y - CHORD_Y) <= 32:
-                chosen = next((name for name, cx in CHORD_X.items() if abs(x - cx) <= 94), None)
-                if chosen:
-                    break
+        chosen = chord_at(hands)
         if chosen != self.candidate:
             self.candidate, self.since = chosen, now
         if chosen is not None:
@@ -75,20 +87,20 @@ class Player:
             self.last.clear()
 
     def drum(self, x, speed, now, sound):
-        pad = min(range(5), key=lambda i: abs(x - PAD_X[i]))
+        pad = min(range(len(PAD_X)), key=lambda i: abs(x - PAD_X[i]))
         radius = abs(x - PAD_X[pad])
-        if speed < 145 or radius > 91 or now - self.last.get(pad, -1) < 0.055:
+        if speed < 145 or radius > 91 or now - self.last.get(pad, -1) < MIN_HIT_INTERVAL:
             return
         key = pad + 5 if pad < 2 and radius >= 61 else pad
         strength = velocity(speed)
-        sound.play((1, key), strength)
+        sound.play((DRUMS, key), strength)
         self.last[pad] = now
         self.impact[pad] = (x, strength)
 
     def strum(self, hits, now, sound):
         start = None
         for time, i, x, speed in hits:
-            if abs(speed) < 65 or now - self.last.get(i, -1) < 0.055:
+            if abs(speed) < 65 or now - self.last.get(i, -1) < MIN_HIT_INTERVAL:
                 continue
             fret = CHORDS[self.chord][i] if self.chord else bisect_right(FRETS, x) - 1
             if fret < 0:
@@ -96,34 +108,38 @@ class Player:
             if start is None:
                 start = time
             delay = min(0.035, time - start)
-            sound.play((2, STRINGS[i] + fret), velocity(abs(speed)), string=i, delay=delay)
+            sound.play((GUITAR, STRINGS[i] + fret), velocity(abs(speed)), string=i, delay=delay)
             self.last[i] = now + delay
             self.impact[i] = (x, speed)
 
     def play(self, hands, mode, now, sound):
-        if mode == 2:
+        if mode == GUITAR:
             self.grip(hands, now, sound)
+        lines = LINES if mode == GUITAR else (DRUM_Y,)
         current = {}
         for hand in hands:
-            x, y = hand.skeleton[8]
-            if not LEFT <= x < RIGHT or (mode == 2 and y < 192):
+            x, y = hand.skeleton[INDEX_TIP]
+            if not LEFT <= x < RIGHT or (mode == GUITAR and y < 192):
                 continue
             current[hand] = (x, y, now, hand.direction, hand.scale)
-            old = self.previous.get(hand)
-            if (
-                old is None
-                or now - old[2] > 0.12
-                or abs(x - old[0]) > 145
-                or abs(y - old[1]) > 210
-                or hand.direction != old[3]
-                or abs(hand.scale - old[4]) > 0.35 * old[4]
-            ):
+            if hand not in self.previous or self.tracking_lost(hand, x, y, now):
                 self.anchors[hand] = {}
-            lines = (DRUM_Y,) if mode == 1 else LINES
-            hits = crossings(self.anchors[hand], lines, x, y, now, hand.skeleton[7, 1])
-            if mode == 1 and hits:
-                self.drum(hits[0][2], hits[0][3], now, sound)
-            elif mode == 2:
+            joint = hand.skeleton[INDEX_JOINT, 1]
+            hits = crossings(self.anchors[hand], lines, x, y, now, joint)
+            if mode == GUITAR:
                 self.strum(hits, now, sound)
+            elif hits:
+                _, _, hit_x, speed = hits[0]
+                self.drum(hit_x, speed, now, sound)
         self.previous = current
-        self.anchors = {h: self.anchors[h] for h in current}
+        self.anchors = {hand: self.anchors[hand] for hand in current}
+
+    def tracking_lost(self, hand, x, y, now):
+        old_x, old_y, old_time, direction, scale = self.previous[hand]
+        return (
+            now - old_time > 0.12
+            or abs(x - old_x) > 145
+            or abs(y - old_y) > 210
+            or hand.direction != direction
+            or abs(hand.scale - scale) > 0.35 * scale
+        )

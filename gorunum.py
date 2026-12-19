@@ -10,12 +10,16 @@ from calgilar import (
     CHORD_Y,
     CHORDS,
     DRUM_Y,
+    DRUMS,
     FRETS,
+    GUITAR,
+    INDEX_TIP,
     LEFT,
     LINES,
     MODES,
     PAD_X,
     PADS,
+    PIANO,
     RIGHT,
     STRINGS,
     velocity,
@@ -346,19 +350,19 @@ def draw_piano(frame, app, hands):
 
 def draw(frame, app, hands, now, warning=""):
     keyboard = app.keyboard
-    if app.mode == 1:
+    if app.mode == DRUMS:
         draw_drums(frame, app.player, now)
-    elif app.mode == 2:
+    elif app.mode == GUITAR:
         draw_guitar(frame, app.player, now)
     else:
         draw_piano(frame, app, hands)
         caption(frame, "C   " + ("İptal" if keyboard.calibration else "El ayarı"), 78, 16)
         caption(frame, "Boşluk   Hizala", 100, H - 55)
     for hand in hands:
-        if not app.mode or app.show_hand:
+        if app.mode == PIANO or app.show_hand:
             skeleton(frame, hand, app.show_hand)
-        if app.mode and hand.skeleton is not None:
-            point = tuple(hand.skeleton[8].round().astype(int))
+        if app.mode != PIANO and hand.skeleton is not None:
+            point = tuple(hand.skeleton[INDEX_TIP].round().astype(int))
             cv2.circle(frame, point, 11, INK[::-1], 5, cv2.LINE_AA)
             cv2.circle(frame, point, 11, COLORS[hand.color][::-1], 3, cv2.LINE_AA)
     for i in range(len(MODES)):

@@ -3,9 +3,10 @@ from time import monotonic
 import numpy as np
 
 from gorunum import draw
+from kamera import measure
 from klavye import BLACK, KEYS, H, W, key_at
 from konser import Concert
-from tuslar import Keyboard, measure
+from tuslar import Keyboard
 
 
 def model(dx=0, dy=0, downs=(0, 0, 0, 0, 0), shake=0):
@@ -59,8 +60,10 @@ for n, (x, _, r, b) in KEYS.items():
     assert key_at((x + r) // 2, b - 16) == n
     assert run(tap(dx=(x + r) // 2 - 560, dy=-126 if n in BLACK else 0)) == [[n]], n
 app = Concert()
-assert len(app.sound.samples) == 25
-for wave in app.sound.samples:
+piano_notes = [key for key in app.sound.bank if isinstance(key, int)]
+assert sorted(piano_notes) == list(range(25))
+for key in piano_notes:
+    wave = app.sound.bank[key][1]
     assert np.max(abs(wave)) > 0.01 and np.isfinite(wave).all()
 frame = np.full((H, W, 3), (100, 125, 150), np.uint8)
 for i, frame_data in enumerate(tap()):
@@ -108,8 +111,8 @@ for direction in (1, -1):
     sounds = []
     for i, amount in enumerate([0] * 7 + [0.1, 0.4, 0.8, 1, 1, 1, 0.3, 0]):
         obs = model(downs=[0, 0, amount * 35, 0, 0])
-        obs[2][:, 0] = 560 + (obs[2][:, 0] - 560) * direction
-        obs[4][:, 0] = 560 + (obs[4][:, 0] - 560) * direction
+        obs.tips[:, 0] = 560 + (obs.tips[:, 0] - 560) * direction
+        obs.joints[:, 0] = 560 + (obs.joints[:, 0] - 560) * direction
         hands, hits = kb.step([obs], i / 30)
         sounds.extend(hits)
         assert hands[0].targets == [9, 11, 12, 14, 16][::direction]
@@ -117,7 +120,7 @@ for direction in (1, -1):
 kb = Keyboard()
 for i in range(10):
     obs = model(downs=[i * 4] * 5)
-    obs[2][:, 0] = 560
+    obs.tips[:, 0] = 560
     hands, hits = kb.step([obs, model(dx=72)], i / 30)
     assert not hits
     assert len(set(hands[0].targets)) == 1

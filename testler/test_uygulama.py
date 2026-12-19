@@ -6,6 +6,23 @@ import numpy as np
 import konser
 
 
+def check_frame():
+    app = konser.Concert()
+    model = MagicMock()
+    model.detect_for_video.return_value.hand_landmarks = []
+    image = np.zeros((630, 1120, 3), np.uint8)
+    image[:, 0] = [10, 20, 30]
+
+    for timestamp in (1000, 1001):
+        frame = app.process_frame(image, model, 1.0)
+        model_image, time = model.detect_for_video.call_args.args
+        assert time == timestamp
+        assert tuple(frame[0, -1]) == (10, 20, 30)
+        assert tuple(model_image.numpy_view()[0, -1]) == (30, 20, 10)
+        assert not app.hands and not app.down and not app.sound.events
+    print("OK: mirrored frame, RGB conversion, increasing timestamps and silence without hands")
+
+
 def run():
     blank = np.full((720, 1280, 3), 77, np.uint8)
     keys = [ord(key) for key in "rawsedftgyhujk1231v 850n+-cc"] + [27]
@@ -49,4 +66,5 @@ def run():
 
 
 if __name__ == "__main__":
+    check_frame()
     run()

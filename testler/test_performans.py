@@ -40,7 +40,7 @@ def image_test():
 
     def draw(obs):
         im = np.full((630, 1120), 24, np.uint8)
-        for i, (x, y) in enumerate(np.vstack([obs[2], obs[4]]).round().astype(int)):
+        for i, (x, y) in enumerate(np.vstack([obs.tips, obs.joints]).round().astype(int)):
             im[y - 9 : y + 10, x - 9 : x + 10] = texture[i]
         return im
 

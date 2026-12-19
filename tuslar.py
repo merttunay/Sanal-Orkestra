@@ -1,6 +1,5 @@
 from collections import deque
 from dataclasses import dataclass
-from itertools import permutations
 from math import dist
 from statistics import median
 
@@ -8,31 +7,9 @@ import cv2
 import numpy as np
 
 from ayrim import Calibration, select
-from dogrula import confirmed, motion
+from dogrula import confirmed, is_downstroke
+from kamera import TRACK_TIMEOUT, match_hands, measure, remove_duplicate
 from klavye import BLACK, LENGTH, TOP, Aim, H, W
-
-TRACK_TIMEOUT = 0.12
-
-
-def measure(xy):
-    if xy.shape != (21, 2) or not np.isfinite(xy).all():
-        return None
-    palm = xy[[0, 5, 9, 13, 17]].mean(axis=0)
-    scale = max(dist(xy[5], xy[17]), dist(xy[0], xy[9]))
-    if scale < 38:
-        return None
-    tips = xy[4::4].copy()
-    joints = xy[[2, 5, 9, 13, 17]]
-    distal = 0.72 * tips + 0.21 * xy[3::4] + 0.07 * xy[2::4]
-    across = (xy[17] - xy[5]) + (xy[13] - xy[9]) / 3
-    width = np.linalg.norm(across)
-    if width < 0.18 * scale:
-        return None
-    normal = np.array([-across[1], across[0]]) / width
-    if normal[1] < 0:
-        normal *= -1
-    offset = (distal - 0.7 * joints - 0.3 * palm) @ normal
-    return palm, scale, tips, offset, joints
 
 
 @dataclass
@@ -74,6 +51,14 @@ class Hand:
         self.last_hit.fill(-1)
         self.blocked.fill(-1)
 
+    def smooth_skeleton(self, points):
+        if self.skeleton is None:
+            self.skeleton = points
+            return
+        change = points - self.skeleton
+        distance = np.linalg.norm(change, axis=1, keepdims=True)
+        self.skeleton += np.clip(0.26 + distance / 42, 0.26, 0.92) * change
+
     def position(self, tips, now, shift):
         notes = []
         for i, (x, y) in enumerate(tips):
@@ -98,97 +83,65 @@ class Hand:
         del self.held[i]
         self.targets[i] = self.aims[i].note
 
-    def strike(self, i, current, depth, flow):
-        prev = self.history[-1]
+    def strike(self, finger, current, depth, flows):
+        previous = self.history[-1]
+        if current.smooth[finger] < previous.smooth[finger] - 2:
+            return
         sparse = current.time - self.history[-2].time > 0.096
-        order = list(range(len(self.history) - 1, -1, -1))
-        if sparse:
-            order[0], order[1] = order[1], order[0]
-        for j in order:
-            base = self.history[j]
-            dt = current.time - base.time
-            if dt < 0.028 or dt > 0.18 or base.time < self.blocked[i]:
-                continue
-            n = base.targets[i]
-            if n is None or base.time - self.last_hit[i] < 0.065:
-                continue
-            reference = base.rest
-            repeat = current.time - self.last_hit[i] < 0.4
-            if repeat:
-                reference = np.where(
-                    current.time - self.last_hit < 0.4, np.minimum(base.rest, base.smooth), base.rest
-                )
-            delta = current.smooth - reference
-            drop = delta[i]
-            if drop < depth * (0.90 if sparse else 1.0) or drop / dt < depth * (4.6 if sparse else 5.8):
-                continue
-            distance = current.tips[i, 1] - base.tips[i, 1]
-            if distance < 0.60 * depth:
-                continue
-            fraction = 0.073 if sparse else 0.13
-            low = base.tips[i, 1] + distance * fraction
-            high = current.tips[i, 1] - distance * fraction
-            intermediate = any(low < h.tips[i, 1] < high for h in self.history if h.time > base.time)
-            if not intermediate and not sparse and not repeat and current.gray is None:
-                continue
-            if abs(current.tips[i, 0] - base.tips[i, 0]) > min(27, drop * 0.85 + 6):
-                continue
-            if abs(self.palm[0] - base.palm[0]) > min(22, self.scale * 0.18):
-                continue
-            if drop - max(0, np.partition(delta, 1)[1]) < 0.65 * depth:
-                if (
-                    abs(current.scale - base.scale) > 0.06 * base.scale
-                    or dist(current.palm, base.palm) > depth
-                ):
-                    continue
-                if (
-                    current.gray is None
-                    and delta.min() > 0.35 * depth
-                    and distance / dt < 2 * self.scale
-                ):
-                    continue
-            provisional = not intermediate or prev.smooth[i] - reference[i] < 0.13 * depth
+        frames = [
+            frame for frame in reversed(self.history) if 0.028 <= current.time - frame.time <= 0.18
+        ]
+        if sparse and len(frames) > 1 and frames[0] is previous:
+            frames[0], frames[1] = frames[1], frames[0]
+
+        recent_hits = current.time - self.last_hit < 0.4
+        for base in frames:
+            note = base.targets[finger]
             if (
-                current.gray is None
-                and not sparse
-                and not repeat
-                and prev.smooth[i] - reference[i] < 0.36 * depth
+                note is None
+                or base.time < self.blocked[finger]
+                or base.time - self.last_hit[finger] < 0.065
             ):
                 continue
-            if current.smooth[i] < prev.smooth[i] - 2:
+            reference = base.rest
+            if recent_hits[finger]:
+                reference = np.where(recent_hits, np.minimum(base.rest, base.smooth), base.rest)
+            change = current.smooth - reference
+            if not is_downstroke(base, current, finger, depth, change, sparse):
                 continue
+
+            start, end = base.tips[finger, 1], current.tips[finger, 1]
+            margin = (end - start) * (0.073 if sparse else 0.13)
+            intermediate = any(
+                start + margin < frame.tips[finger, 1] < end - margin
+                for frame in self.history
+                if frame.time > base.time
+            )
+            previous_drop = previous.smooth[finger] - reference[finger]
             if current.gray is not None:
-                if base.gray is None:
+                if not confirmed(base, current, finger, depth, flows):
                     continue
-                if j not in flow:
-                    flow[j] = motion(
-                        base.gray,
-                        current.gray,
-                        base.tips,
-                        base.roots,
-                        self.scale,
-                        current.tips,
-                        current.roots,
-                    )
-                if not confirmed(flow[j], i, depth):
-                    continue
+            elif (
+                not sparse
+                and not recent_hits[finger]
+                and (not intermediate or previous_drop < 0.36 * depth)
+            ):
+                continue
+
             if not self.pending:
                 self.started = current.time
                 self.baseline = reference.copy()
-                self.excursion = np.maximum(0, delta)
+                self.excursion = np.maximum(0, change)
                 self.start_tips = base.tips
             speed = max(
-                (current.raw[i] - h.raw[i]) / (current.time - h.time)
-                for h in self.history
-                if 0.028 <= current.time - h.time <= 0.18
+                (current.raw[finger] - frame.raw[finger]) / (current.time - frame.time)
+                for frame in frames
             )
-            self.pending[i] = (
-                n,
-                speed,
-                current.smooth[i],
-                reference[i] + 0.63 * depth if provisional else None,
-            )
-            self.targets[i] = n
+            minimum = None
+            if not intermediate or previous_drop < 0.13 * depth:
+                minimum = reference[finger] + 0.63 * depth
+            self.pending[finger] = (note, speed, current.smooth[finger], minimum)
+            self.targets[finger] = note
             return
 
     def resolve(self, current, profiles, depths):
@@ -208,6 +161,23 @@ class Hand:
         moving = np.count_nonzero(self.excursion >= 0.5 * depths)
         if moving >= 3 and len(chosen) < moving and elapsed < 0.040:
             return hits
+        self.include_mixed_chords(chosen)
+        for i, (note, speed, bottom, _) in self.pending.items():
+            self.last_hit[i] = self.started
+            if i not in chosen:
+                self.targets[i] = self.aims[i].note
+                continue
+            self.held[i] = (note, max(bottom, current.smooth[i]))
+            self.targets[i] = note
+            volume = float(np.clip(0.16 + speed / self.scale * 0.18, 0.23, 1.0))
+            hits[note] = max(hits.get(note, 0), volume)
+            for neighbor in (i - 1, i + 1):
+                if 0 <= neighbor < 5 and neighbor not in chosen:
+                    self.blocked[neighbor] = self.started + 0.038
+        self.pending.clear()
+        return hits
+
+    def include_mixed_chords(self, chosen):
         for i in set(self.pending) - chosen:
             for k in tuple(chosen):
                 a, b = self.pending[i][0], self.pending[k][0]
@@ -216,19 +186,16 @@ class Hand:
                 if mixed and separate and self.excursion[i] >= 0.7 * self.excursion[k]:
                     chosen.add(i)
                     break
-        for i, (n, speed, bottom, _) in self.pending.items():
-            self.last_hit[i] = self.started
-            if i not in chosen:
-                self.targets[i] = self.aims[i].note
-                continue
-            self.held[i] = (n, max(bottom, current.smooth[i]))
-            self.targets[i] = n
-            hits[n] = max(hits.get(n, 0), float(np.clip(0.16 + speed / self.scale * 0.18, 0.23, 1.0)))
-            for k in (i - 1, i + 1):
-                if 0 <= k < 5 and k not in chosen:
-                    self.blocked[k] = self.started + 0.038
-        self.pending.clear()
-        return hits
+
+    def smooth_heights(self, heights, now):
+        if not self.history:
+            return heights, heights
+        recent = list(self.history)[-3:]
+        rest = np.median([frame.smooth for frame in recent], axis=0)
+        elapsed = now - recent[-1].time
+        weight = min(0.94, max(0.54, 1 - np.exp(-44 * elapsed)))
+        smooth = weight * heights + (1 - weight) * recent[-1].smooth
+        return rest, smooth
 
     def update(self, obs, now, threshold, gray=None, profiles=None, shift=0):
         palm, scale, tips, heights, joints = obs
@@ -239,7 +206,7 @@ class Hand:
             or self.direction * (joints[4, 0] - joints[1, 0]) < 0
         ):
             self.align()
-        self.direction = 1 if joints[4, 0] > joints[1, 0] else -1
+        self.direction = obs.direction
         self.last, self.palm, self.scale, self.tips = now, palm, scale, tips
         if threshold is None:
             return {}
@@ -251,22 +218,15 @@ class Hand:
         )
         if gray is None:
             depths.fill(max(16.0, scale * threshold))
-        recent = list(self.history)[-3:]
-        rest = np.median([h.smooth for h in recent], axis=0) if recent else heights
-        alpha = min(0.94, max(0.54, 1 - np.exp(-44 * (now - recent[-1].time)))) if recent else 1
-        smooth = heights if not recent else alpha * heights + (1 - alpha) * recent[-1].smooth
+        rest, smooth = self.smooth_heights(heights, now)
         current = Frame(now, tips, heights, smooth, palm, scale, gray, joints, rest, tuple(self.targets))
-        flow = {}
+        flows = {}
+        ready = len(self.history) >= 2 and now - self.history[0].time >= 0.083
         for i in range(5):
             if i in self.held:
                 self.lift(i, heights[i], depths[i])
-            elif (
-                i not in self.pending
-                and now - self.last_hit[i] > 0.13
-                and len(recent) >= 2
-                and now - self.history[0].time >= 0.083
-            ):
-                self.strike(i, current, depths[i], flow)
+            elif ready and i not in self.pending and now - self.last_hit[i] > 0.13:
+                self.strike(i, current, depths[i], flows)
         hits = self.resolve(current, profiles, depths)
         current.targets = tuple(self.targets)
         self.history.append(current)
@@ -300,74 +260,42 @@ class Keyboard:
                 self.calibration = None
                 self.prompt = ""
             return [], {}
-        tracks = [t for t in self.tracks if now - t.last <= TRACK_TIMEOUT]
-
-        def cost(seq):
-            total = 0
-            for obs, track in zip(data, seq):
-                if track is None:
-                    total += 160
-                    continue
-                dx = obs[4][4, 0] - obs[4][1, 0]
-                travel = obs[0] - track.palm
-                if not self.piano:
-                    travel[1] *= 0.65
-                total += np.linalg.norm(travel) + (100 if track.direction * dx < -0.28 * obs[1] else 0)
-            return total
-
-        order = min(permutations(tracks + [None] * len(data), len(data)), key=cost)
+        tracks = [hand for hand in self.tracks if now - hand.last <= TRACK_TIMEOUT]
+        order = match_hands(data, tracks, self.piano)
+        used_colors = {hand.color for hand in order if hand is not None}
         visible = []
         hits = {}
-        for obs, t in zip(data, order):
-            if t is None:
-                taken = {u.color for u in list(order) + visible if u is not None}
-                preferred = int(obs[4][4, 0] < obs[4][1, 0])
-                t = Hand(1 - preferred if preferred in taken else preferred)
-            for n, gain in t.update(
-                obs, now, self.threshold if self.piano else None, gray, self.profiles, self.shift
-            ).items():
-                hits[n] = max(hits.get(n, 0), gain)
-            visible.append(t)
-        colors = {t.color for t in visible}
-        missing = [t for t in tracks if t.color not in colors]
-        for track in missing:
-            if track.history or track.skeleton is not None:
-                track.reset_motion()
+        threshold = self.threshold if self.piano else None
+        for obs, hand in zip(data, order):
+            if hand is None:
+                color = int(obs.joints[4, 0] < obs.joints[1, 0])
+                hand = Hand(1 - color if color in used_colors else color)
+                used_colors.add(hand.color)
+            notes = hand.update(obs, now, threshold, gray, self.profiles, self.shift)
+            for note, volume in notes.items():
+                hits[note] = max(hits.get(note, 0), volume)
+            visible.append(hand)
+
+        missing = [hand for hand in tracks if hand.color not in used_colors]
+        for hand in missing:
+            if hand.history or hand.skeleton is not None:
+                hand.reset_motion()
         self.tracks = visible + missing
         return visible, hits
 
     def detect(self, result, now, frame):
         data, skeletons = [], []
         for landmarks in result.hand_landmarks:
-            xy = np.asarray([(p.x * W, p.y * H) for p in landmarks])
-            obs = measure(xy)
+            points = np.asarray([(point.x * W, point.y * H) for point in landmarks])
+            obs = measure(points)
             if obs is not None:
                 data.append(obs)
-                skeletons.append(xy)
-        if len(data) == 2:
-            a, b = data
-            size = min(a[1], b[1])
-            joint_gap = np.median(np.linalg.norm(skeletons[0] - skeletons[1], axis=1))
-            if dist(a[0], b[0]) < 0.42 * size and joint_gap < 0.44 * size:
+                skeletons.append(points)
 
-                def score(i):
-                    gap = min(
-                        (dist(t.palm, data[i][0]) for t in self.tracks if now - t.last <= TRACK_TIMEOUT),
-                        default=0,
-                    )
-                    sides = getattr(result, "handedness", None)
-                    confidence = sides[i][0].score if sides and sides[i] else 0
-                    return gap / size - 0.15 * confidence
-
-                best = min(range(2), key=score)
-                data, skeletons = [data[best]], [skeletons[best]]
+        sides = getattr(result, "handedness", None)
+        data, skeletons = remove_duplicate(data, skeletons, self.tracks, now, sides)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if self.piano else None
         visible, hits = self.step(data, now, gray)
-        for track, xy in zip(visible, skeletons):
-            if track.skeleton is None:
-                track.skeleton = xy
-            else:
-                diff = xy - track.skeleton
-                alpha = np.clip(0.26 + np.linalg.norm(diff, axis=1, keepdims=True) / 42, 0.26, 0.92)
-                track.skeleton += alpha * diff
+        for hand, points in zip(visible, skeletons):
+            hand.smooth_skeleton(points)
         return visible, hits

@@ -1,5 +1,32 @@
+from math import dist
+
 import cv2
 import numpy as np
+
+
+def is_downstroke(base, current, finger, depth, change, sparse):
+    dt = current.time - base.time
+    drop = change[finger]
+    min_drop = depth * (0.90 if sparse else 1.0)
+    min_speed = depth * (4.6 if sparse else 5.8)
+    if drop < min_drop or drop / dt < min_speed:
+        return False
+
+    dx, dy = current.tips[finger] - base.tips[finger]
+    if dy < 0.60 * depth or abs(dx) > min(27, drop * 0.85 + 6):
+        return False
+    if abs(current.palm[0] - base.palm[0]) > min(22, current.scale * 0.18):
+        return False
+
+    shared_drop = max(0, np.partition(change, 1)[1])
+    if drop - shared_drop >= 0.65 * depth:
+        return True
+    if abs(current.scale - base.scale) > 0.06 * base.scale:
+        return False
+    if dist(current.palm, base.palm) > depth:
+        return False
+    slow_hand = change.min() > 0.35 * depth and dy / dt < 2 * current.scale
+    return current.gray is not None or not slow_hand
 
 
 def match_tip(previous, current, point, target):
@@ -25,8 +52,11 @@ def match_tip(previous, current, point, target):
     return None
 
 
-def motion(previous, current, tips, joints, scale, next_tips, next_joints):
-    radius = np.clip(scale * 0.055, 3, 9)
+def motion(before, after):
+    previous, current = before.gray, after.gray
+    tips, joints = before.tips, before.roots
+    next_tips, next_joints = after.tips, after.roots
+    radius = np.clip(after.scale * 0.055, 3, 9)
     offsets = np.array([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0, 0.5], [0, -0.5]]) * radius
     samples = np.vstack((tips, joints))[:, None, :] + offsets
     points = np.ascontiguousarray(samples.reshape(-1, 1, 2), np.float32)
@@ -72,8 +102,12 @@ def motion(previous, current, tips, joints, scale, next_tips, next_joints):
     return vectors[:5], vectors[:5] - base
 
 
-def confirmed(flow, finger, depth):
-    absolute, relative = flow
+def confirmed(base, current, finger, depth, flows):
+    if base.gray is None:
+        return False
+    if base.time not in flows:
+        flows[base.time] = motion(base, current)
+    absolute, relative = flows[base.time]
     dx, dy = relative[finger]
     return (
         absolute[finger, 1] >= max(8.0, 0.48 * depth)

@@ -39,7 +39,7 @@ for contrast in [80, 25, 14, 10]:
             for i, d in enumerate(tap * amount):
                 obs = observation(d)
                 f = np.full((630, 1120), 90, np.uint8)
-                for x, y in observation(d * int(moving))[2].astype(int):
+                for x, y in observation(d * int(moving)).tips.astype(int):
                     cv2.rectangle(f, (x - 12, y), (x + 12, 580), 90 + contrast, -1)
                     cv2.circle(f, (x, y), 12, 90 + contrast, -1)
                 f = cv2.GaussianBlur(f, (11, 11), 2.5)

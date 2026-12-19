@@ -1,6 +1,7 @@
 import numpy as np
-from test_sira import hand, measure, model
+from test_sira import hand, model
 
+from kamera import measure
 from klavye import Aim
 from tuslar import Keyboard
 

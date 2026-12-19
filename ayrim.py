@@ -50,8 +50,9 @@ class Calibration:
         if len(observations) != 1:
             self.reset()
             return "Sadece ayarlayacağın eli göster"
-        palm, scale, tips, heights, joints = observations[0]
-        direction = 1 if joints[4, 0] > joints[1, 0] else -1
+        hand = observations[0]
+        direction = hand.direction
+        heights = hand.heights[2:] / hand.scale
         if self.direction is not None and self.direction != direction:
             self.reset()
             return "Aynı elle devam et"
@@ -59,13 +60,13 @@ class Calibration:
             self.reset()
         self.last = now
         if self.baseline is None:
-            self.rest.append(heights[2:] / scale)
+            self.rest.append(heights)
             self.rest = self.rest[-10:]
             if len(self.rest) == 10 and np.ptp(self.rest, axis=0).max() < 0.11:
                 self.baseline = np.median(self.rest, axis=0)
                 self.direction = direction
             return "Elini sabit tut   •   C ile iptal"
-        change = np.maximum(0, heights[2:] / scale - self.baseline)
+        change = np.maximum(0, heights - self.baseline)
         if self.start is None:
             if change[index] < 0.10:
                 return f"{index + 1}/3   {NAMES[index].capitalize()} parmağını indirip kaldır"
