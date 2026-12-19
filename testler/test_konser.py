@@ -75,19 +75,25 @@ for i, frame_data in enumerate(tap()):
 assert not app.down
 print("OK: slide, repeated taps, chords, missed frames, 25 keys, audio, drawing")
 
-rest = frame.copy()
-app.draw(rest, [], monotonic())
-for i, data in enumerate(tap((0, 2, 4))):
-    hands, hits = app.keyboard.step(data, 1 + i / 30)
-    app.perform(hands, hits)
-    image = frame.copy()
-    app.draw(image, hands, monotonic())
-    label = np.s_[H - 55 :, 250:870]
-    assert np.array_equal(image[label], rest[label]) == (not app.down)
-assert not app.down
+footer = np.s_[H - 55 :, 250:870]
+for count, fingers in enumerate(((2,), (0, 2, 4)), start=1):
+    for i, data in enumerate(tap(fingers)):
+        hands, hits = app.keyboard.step(data, count + i / 30)
+        app.perform(hands, hits)
+        image = frame.copy()
+        app.draw(image, hands, monotonic())
+        assert np.array_equal(image[footer], frame[footer])
+        if i == 0:
+            resting = image
+        if hits:
+            assert len(app.down) == len(fingers)
+            for n in app.down:
+                x, y, r, b = KEYS[n]
+                assert not np.array_equal(image[y:b, x:r], resting[y:b, x:r])
+    assert not app.down
 
 for i, data in enumerate(tap()[:10]):
-    hands, hits = app.keyboard.step(data * 2, 2 + i / 30)
+    hands, hits = app.keyboard.step(data * 2, 3 + i / 30)
     app.perform(hands, hits)
 assert app.down == {12: 0}
 app.keyboard.tracks.reverse()
@@ -95,7 +101,7 @@ app.perform(hands, hits)
 assert app.down == {12: 0}
 app.key("x")
 assert not app.down and not app.keyboard.tracks
-print("OK: chord labels, shared key color and mute")
+print("OK: clear footer during notes and chords, shared key color and mute")
 
 for direction in (1, -1):
     kb = Keyboard()

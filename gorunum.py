@@ -5,8 +5,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from klavye import chord
-from klavye import BLACK, KEYS, NAMES, TOP, H, W, note
+from klavye import BLACK, KEYS, NAMES, TOP, H, W
 
 COLORS = [(93, 239, 206), (190, 167, 255)]
 INK = (17, 26, 39)
@@ -159,7 +158,6 @@ class View:
         keyboard = app.keyboard
         shift = keyboard.shift
         top = TOP + shift
-        active = app.down
         markers = {}
         for hand in sorted(hands, key=lambda h: h.color):
             for n in hand.targets:
@@ -168,7 +166,7 @@ class View:
         cv2.rectangle(frame, (16, top - 7), (1104, top + 3), INK[::-1], -1)
         cv2.line(frame, (21, top - 2), (1099, top - 2), (85, 84, 174), 2)
         for n, (x, y, _, _) in KEYS.items():
-            key = key_image(n, active.get(n, -1), app.labels, markers.get(n, -1))
+            key = key_image(n, app.down.get(n, -1), app.labels, markers.get(n, -1))
             place(frame, key, x, y + shift)
         for hand in hands:
             skeleton(frame, hand, app.show_hand)
@@ -184,7 +182,3 @@ class View:
         caption(
             frame, "V   " + ("İskeleti gizle" if app.show_hand else "İskeleti göster"), W - 110, H - 55
         )
-        if active:
-            title = chord(active)
-            notes = "   ".join(note(n) for n in sorted(active))
-            caption(frame, (title + "   •   " if title else "") + notes, W // 2, H - 55, bool(title))

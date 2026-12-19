@@ -20,10 +20,6 @@ for n in BLACK:
     KEYS[n] = (cx - 21, TOP, cx + 21, TOP + DARK_LENGTH - 1)
 
 
-def note(n):
-    return NAMES[n % 12] + str(3 + n // 12)
-
-
 def key_at(x, y):
     if not (LEFT <= x < LEFT + WIDTH * len(WHITE) and TOP <= y < TOP + LENGTH):
         return None
@@ -89,33 +85,3 @@ class Aim:
                 self.note = n
         self.last = now
         return self.note
-
-
-CHORDS = {
-    (0, 4, 7): "majör",
-    (0, 3, 7): "minör",
-    (0, 3, 6): "eksilmiş",
-    (0, 4, 8): "artırılmış",
-    (0, 2, 7): "sus2",
-    (0, 5, 7): "sus4",
-    (0, 4, 7, 10): "7",
-    (0, 4, 7, 11): "maj7",
-    (0, 3, 7, 10): "min7",
-    (0, 3, 6, 10): "min7♭5",
-    (0, 3, 6, 9): "dim7",
-}
-
-
-def chord(notes):
-    if not notes:
-        return ""
-    pcs = {n % 12 for n in notes}
-    if len(pcs) < 3 or len(pcs) > 4:
-        return ""
-    bass = min(notes) % 12
-    for root in sorted(pcs, key=lambda p: (p - bass) % 12):
-        shape = tuple(sorted((p - root) % 12 for p in pcs))
-        if shape in CHORDS:
-            label = NAMES[root] + " " + CHORDS[shape]
-            return label if root == bass else label + " / " + NAMES[bass]
-    return ""
