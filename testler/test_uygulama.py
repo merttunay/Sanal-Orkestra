@@ -8,7 +8,7 @@ import konser
 
 def run():
     blank = np.full((720, 1280, 3), 77, np.uint8)
-    keys = [ord(key) for key in "rawsedftgyhujk12v 850n+-cc"] + [27]
+    keys = [ord(key) for key in "rawsedftgyhujk1231v 850n+-cc"] + [27]
     with ExitStack() as stack:
         cv = konser.cv2
         devices = stack.enter_context(patch.object(cv, "VideoCapture"))

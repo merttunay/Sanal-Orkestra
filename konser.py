@@ -4,18 +4,21 @@ import cv2
 import numpy as np
 import sounddevice as sd
 
+from calgilar import MODES, Player
 from gorunum import INK, draw
 from kamera import fingers, open_camera, tracker
 from klavye import TOP, H, W
 from ses import Sound
 from tuslar import Keyboard
 
-WINDOW = "Sanal Piyano"
+WINDOW = "Sanal Orkestra"
 
 
 class Concert:
     def __init__(self):
         self.keyboard = Keyboard()
+        self.mode = 0
+        self.player = Player()
         self.sound = Sound()
         self.show_hand = True
         self.labels = True
@@ -27,8 +30,28 @@ class Concert:
         self.text = text
         self.until = monotonic() + seconds
 
-    def perform(self, hands, hits):
+    def switch(self, mode):
+        if mode == self.mode:
+            return
+        self.key("x")
+        self.mode = mode
+        self.keyboard.piano = mode == 0
+        self.keyboard.calibration = None
+        self.keyboard.prompt = ""
+        self.message(
+            (
+                "Boşluk ile hizala",
+                "İşaret parmağınla çizgiyi aşağı doğru geç",
+                "İşaret parmağını teller üzerinde yukarı ve aşağı gezdir",
+            )[mode],
+            5,
+        )
+
+    def perform(self, hands, hits, now=None):
         self.hands = hands
+        if self.mode:
+            self.player.play(hands, self.mode, monotonic() if now is None else now, self.sound)
+            return
         pressed = {}
         for hand in sorted(self.keyboard.tracks, key=lambda h: h.color):
             for note, _ in hand.held.values():
@@ -45,12 +68,18 @@ class Concert:
         self.perform([], {})
 
     def key(self, ch):
-        if ch == "x":
+        if ch in ("1", "2", "3"):
+            self.switch(int(ch) - 1)
+        elif ch == "x":
+            self.player = Player()
+            self.hands = []
             self.sound.mute()
             self.keyboard.tracks.clear()
             self.down.clear()
         elif ch == "v":
             self.show_hand = not self.show_hand
+        elif self.mode:
+            return
         elif ch == " ":
             if self.hands:
                 tips = np.vstack([h.tips for h in self.hands])
@@ -76,6 +105,11 @@ class Concert:
     def click(self, event, x, y, *args):
         if event != cv2.EVENT_LBUTTONDOWN:
             return
+        if 16 <= y < 50:
+            for i in range(len(MODES)):
+                if abs(x - (W // 2 + (i - 1) * 140)) < 62:
+                    self.switch(i)
+                    return
         if H - 55 <= y < H - 21:
             if abs(x - 100) < 76:
                 self.key(" ")
@@ -119,7 +153,7 @@ def main():
                     hands, hits = app.keyboard.step([], now)
                     frame = np.full((H, W, 3), INK, np.uint8)
                     warning = "Kamera açılamadı   •   R ile yeniden dene"
-                app.perform(hands, hits)
+                app.perform(hands, hits, now)
                 draw(frame, app, hands, now, warning)
                 cv2.imshow(WINDOW, frame)
                 key = cv2.waitKey(3 if ok else 50) & 255

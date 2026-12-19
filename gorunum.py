@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from calgilar import DRUM_Y, LEFT, LINES, MODES, PADS, RIGHT, STRINGS
 from klavye import BLACK, KEYS, NAMES, TOP, H, W
 
 COLORS = [(93, 239, 206), (190, 167, 255)]
@@ -153,7 +154,84 @@ def skeleton(frame, hand, show):
             cv2.circle(frame, p, 2, INK[::-1], -1, cv2.LINE_AA)
 
 
-def draw(frame, app, hands, now, warning=""):
+@lru_cache(maxsize=6)
+def tab(i, selected):
+    im = Image.new("RGBA", (124, 34))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, 123, 33), radius=13, fill=(*GOLD, 245) if selected else (*INK, 218))
+    d.text(
+        (62, 17),
+        f"{i + 1}   {MODES[i]}",
+        anchor="mm",
+        font=font(15, True),
+        fill=INK if selected else "white",
+    )
+    return layer(im)
+
+
+@lru_cache(maxsize=2)
+def instrument(mode):
+    im = Image.new("RGBA", (W, 360))
+    d = ImageDraw.Draw(im)
+    if mode == 1:
+        for i, name in enumerate(PADS):
+            x = LEFT + 102 + i * 204
+            y = DRUM_Y - 200
+            color = GOLD if i in (0, 4) else COLORS[i % 2]
+            for r, alpha in ((96, 145), (88, 80), (74, 90)):
+                d.ellipse(
+                    (x - r, y - r, x + r, y + r), fill=(*INK, alpha), outline=(*color, 210), width=2
+                )
+            d.text((x, y + 35), name, anchor="mm", font=font(18, True), fill="white")
+            d.line((x - 91, y, x + 91, y), fill=color, width=4)
+            d.polygon([(x - 9, y - 34), (x + 9, y - 34), (x, y - 24)], fill=color)
+    else:
+        d.rounded_rectangle(
+            (LEFT, 30, RIGHT, 346), radius=18, fill=(*INK, 160), outline=(*GOLD, 210), width=2
+        )
+        for fret in range(6):
+            x = LEFT + 170 * fret
+            if fret:
+                d.line((x, 31, x, 345), fill=(*GOLD, 190), width=6 if fret == 1 else 2)
+            d.text(
+                (x + 85, 14),
+                "Açık" if not fret else f"{fret}. perde",
+                anchor="mm",
+                font=font(15, True),
+                fill="white",
+                stroke_width=2,
+                stroke_fill=INK,
+            )
+        for i, y in enumerate(LINES):
+            d.line(
+                (LEFT, y - 200, RIGHT, y - 200),
+                fill=(255, 226, 166) if i < 3 else (232, 239, 255),
+                width=6 - i,
+            )
+            d.text(
+                (25, y - 200),
+                NAMES[STRINGS[i] % 12],
+                font=font(14, True),
+                anchor="mm",
+                fill="white",
+                stroke_width=2,
+                stroke_fill=INK,
+            )
+    return layer(im)
+
+
+def draw_instrument(frame, app, now):
+    place(frame, instrument(app.mode), 0, 200)
+    for i, hit in app.player.last.items():
+        if now - hit > 0.14:
+            continue
+        if app.mode == 1:
+            cv2.circle(frame, (LEFT + 102 + i * 204, DRUM_Y), 91, GOLD[::-1], 8, cv2.LINE_AA)
+        else:
+            cv2.line(frame, (LEFT, LINES[i]), (RIGHT, LINES[i]), COLORS[0][::-1], 7, cv2.LINE_AA)
+
+
+def draw_piano(frame, app, hands):
     keyboard = app.keyboard
     shift = keyboard.shift
     top = TOP + shift
@@ -167,15 +245,28 @@ def draw(frame, app, hands, now, warning=""):
     for n, (x, y, _, _) in KEYS.items():
         key = key_image(n, app.down.get(n, -1), app.labels, markers.get(n, -1))
         place(frame, key, x, y + shift)
+
+
+def draw(frame, app, hands, now, warning=""):
+    keyboard = app.keyboard
+    if app.mode:
+        draw_instrument(frame, app, now)
+    else:
+        draw_piano(frame, app, hands)
+        caption(frame, "C   " + ("İptal" if keyboard.calibration else "El ayarı"), 78, 16)
+        caption(frame, "Boşluk   Hizala", 100, H - 55)
     for hand in hands:
         skeleton(frame, hand, app.show_hand)
-    caption(frame, "C   " + ("İptal" if keyboard.calibration else "El ayarı"), 78, 16)
+        if app.mode and hand.skeleton is not None:
+            point = tuple(hand.skeleton[8].round().astype(int))
+            cv2.circle(frame, point, 11, COLORS[hand.color][::-1], 3, cv2.LINE_AA)
+    for i in range(len(MODES)):
+        place(frame, tab(i, app.mode == i), W // 2 + (i - 1) * 140 - 62, 16)
     message = warning or keyboard.prompt
     if not message and now < app.until:
         message = app.text
     if not message and not hands:
         message = "Ellerini kameraya göster"
     if message:
-        caption(frame, message, W // 2, 16, bool(warning))
-    caption(frame, "Boşluk   Hizala", 100, H - 55)
+        caption(frame, message, W // 2, 56, bool(warning))
     caption(frame, "V   " + ("İskeleti gizle" if app.show_hand else "İskeleti göster"), W - 110, H - 55)

@@ -4,6 +4,8 @@ from pathlib import Path
 
 import numpy as np
 
+from calgilar import sounds
+
 
 def tone(n):
     t = np.arange(88200) / 44100
@@ -68,6 +70,8 @@ class Sound:
         except (OSError, KeyError, ValueError, struct.error, StopIteration, IndexError):
             self.samples = [tone(i - 12) for i in range(25)]
             print("Sentez piyano")
+        self.bank = dict(enumerate(self.samples))
+        self.bank.update(sounds())
         self.events = deque()
         self.voices = []
 
@@ -100,7 +104,7 @@ class Sound:
         active = []
         for voice in self.voices[-40:]:
             n, index, gain, fade = voice
-            wave = self.samples[n]
+            wave = self.bank[n]
             part = wave[index : index + frames]
             if fade is not None:
                 envelope = self.release_curve[fade : fade + len(part)]

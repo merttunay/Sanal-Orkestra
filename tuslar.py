@@ -236,6 +236,8 @@ class Hand:
             self.align()
         self.direction = 1 if joints[4, 0] > joints[1, 0] else -1
         self.last, self.palm, self.scale, self.tips = now, palm, scale, tips
+        if threshold is None:
+            return {}
         self.targets = self.position(tips, now, shift)
         while self.history and now - self.history[0].time > 0.21:
             self.history.popleft()
@@ -270,6 +272,7 @@ class Keyboard:
     def __init__(self):
         self.tracks = []
         self.threshold = 0.18
+        self.piano = True
         self.profiles = {}
         self.calibration = None
         self.prompt = ""
@@ -312,13 +315,15 @@ class Keyboard:
                 taken = {u.color for u in list(order) + visible if u is not None}
                 preferred = int(obs[4][4, 0] < obs[4][1, 0])
                 t = Hand(1 - preferred if preferred in taken else preferred)
-            for n, gain in t.update(obs, now, self.threshold, gray, self.profiles, self.shift).items():
+            for n, gain in t.update(
+                obs, now, self.threshold if self.piano else None, gray, self.profiles, self.shift
+            ).items():
                 hits[n] = max(hits.get(n, 0), gain)
             visible.append(t)
         colors = {t.color for t in visible}
         missing = [t for t in tracks if t.color not in colors]
         for track in missing:
-            if track.history:
+            if track.history or track.skeleton is not None:
                 track.reset_motion()
         self.tracks = visible + missing
         return visible, hits
@@ -348,7 +353,8 @@ class Keyboard:
 
                 best = min(range(2), key=score)
                 data, skeletons = [data[best]], [skeletons[best]]
-        visible, hits = self.step(data, now, cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if self.piano else None
+        visible, hits = self.step(data, now, gray)
         for track, xy in zip(visible, skeletons):
             if track.skeleton is None:
                 track.skeleton = xy
