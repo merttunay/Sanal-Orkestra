@@ -33,11 +33,29 @@ Bir akor çalmak için parmaklarınızı farklı tuşların üzerine getirip bir
 
 ### 2 · Bateri
 
-İki işaret parmağınızı baget gibi kullanın. Seçtiğiniz dairenin renkli çizgisini yukarıdan aşağıya doğru hızlıca geçin. Parmağı geri kaldırmak ses çıkarmaz. Soldan sağa hi-hat, trampet, bas davul, tom ve crash bulunur.
+İşaret parmaklarınızı iki baget gibi kullanın. Vurmak için renkli çizgiyi yukarıdan aşağı geçin. Daha hızlı hareket daha güçlü ses verir. Parmağı geri kaldırmak ses çıkarmaz.
+
+| Soldan sağa | Çizginin ortası | Çizginin uçları |
+| --- | --- | --- |
+| Hi-hat | Kapalı, kısa ses | Açık, uzun ses |
+| Trampet | Gövde | Kasnak |
+| Bas davul, tom, crash | Her biri kendi sesini verir | Ortayla aynı |
+
+Önce hi-hat'in kenarına, ardından ortasına vurun. İkinci vuruş açık hi-hat'in uzayan sesini keser.
 
 ### 3 · Gitar
 
-İşaret parmağınızı telleri kesecek şekilde aşağı veya yukarı gezdirin. Üstten alta açık teller Mi, La, Re, Sol, Si ve Mi olarak akortludur. En soldaki alan açık teldir. Sağa doğru her sütun sesi bir yarım ton yükseltir. Tek tel için iki komşu tel arasında durun. Gitar ve bateri sesleri NumPy ile sentezlenir.
+**Tek elle** işaret parmağınızı aşağı veya yukarı hareket ettirin. Üstten alta açık teller Mi, La, Re, Sol, Si ve Mi olarak akortludur. Soldaki ilk alan açık teldir. Sağa doğru her sütun sesi bir yarım ton yükseltir. Tek bir teli çalmak için o teli geçtikten sonra bir sonraki tele ulaşmadan durun.
+
+**İki elle** bir işaret parmağınızı üstteki akorlardan birinin üzerinde kısa süre tutun. Diğer işaret parmağınızla telleri tarayın. Altın noktalar basılan perdeleri gösterir. Çarpı işaretli teller sessiz kalır. Akoru bırakınca tek elle perde seçimine dönersiniz.
+
+| Akor | Kalından inceye perdeler | Çalan tel sayısı |
+| --- | --- | --- |
+| Em · Mi minör | 0 2 2 0 0 0 | 6 |
+| G · Sol majör | 3 2 0 0 0 3 | 6 |
+| C · Do majör | × 3 2 0 1 0 | 5 |
+| D · Re majör | × × 0 2 3 2 | 4 |
+| Am · La minör | × 0 2 2 1 0 | 5 |
 
 ### Kontroller
 
@@ -55,16 +73,25 @@ V, R, X ve Esc tüm enstrümanlarda çalışır. Diğer ayarlar piyanoya aittir.
 
 ## Hareket algılama
 
-Bateri ve gitarda iki elin işaret parmağı uçları ayrı ayrı izlenir. Program her çizginin iki yanındaki küçük titreşimleri yok sayar. Hız ve yön koşullarını sağlayan geçişlerde sesi bir kez tetikler. Takip kesildiğinde eski konumu siler.
+Bateri ve gitarda program her işaret parmağının ucunu ve ona en yakın eklemi izler. Sadece uç noktası sıçrarsa ya da parmak çizgi çevresinde hafifçe titrerse ses vermez. Takip kesildiğinde eski konumu siler.
+
+Hızlı bir gitar hareketinde parmak iki kamera karesi arasında birkaç teli birden geçebilir. Program bu iki konumu bir doğruyla birleştirir. Doğrunun her telle kesiştiği noktadan geçiş zamanını ve perdeyi hesaplar. Böylece aşağı ve yukarı taramalarda teller doğru sırayla çalar.
 
 ### Piyano basışları
 
 1. OpenCV kamera görüntüsünü ayna gibi çevirir. MediaPipe her elde 21 noktayı bulur.
 2. Parmak ucunun konumu hedef tuşu belirler. Tuş sınırındaki küçük titreşimler hedefi hemen değiştirmez.
 3. Program parmağın avuca göre aşağı hareketini ölçer. Lucas–Kanade optik akışıyla görüntüde de hareket olup olmadığını kontrol eder.
-4. Parmak kalkınca nota söner. Program bu kararı son üç ölçümün ortanca değerine göre verir. Böylece tek karelik bir sıçrama sesi kesmez.
+4. Parmağın avuca göre iniş hızı, elin görüntüdeki büyüklüğüne oranlanır. Hızlı basışlar daha güçlü ses verir.
+5. Parmak kalkınca nota söner. Program bu kararı son üç ölçümün ortanca değerine göre verir. Böylece tek karelik bir sıçrama sesi kesmez.
 
 Takip kesilirse program basılı notayı en fazla 120 milisaniye korur. El geri gelince yeni bir basış için hareketi baştan ölçer. Tek kamera fiziksel teması ölçemez. Düşük ışık ve parmakların birbirini örtmesi algılamayı etkileyebilir.
+
+## Ses
+
+Program açılırken macOS ses bankasından piyano, bateri ve çelik telli gitar seslerini belleğe alır. Ses bankası pakete dahil değildir. Bir enstrüman yüklenemezse NumPy o enstrümanın sesini üretir. Terminalde her enstrümanın kaynağı görünür.
+
+Hafif vuruşlarda ses daha yumuşak çıkar. Üst üste gelen davul vuruşlarında aynı sesin küçük bir hız farkıyla hazırlanmış iki sürümü dönüşümlü çalar. Gitarda aynı teli yeniden çekince önceki titreşim söner. Diğer teller kendi süreleri boyunca çalmayı sürdürür.
 
 ## Testler
 
@@ -81,3 +108,7 @@ Testler tel geçişlerini, davul vuruşlarını, enstrüman değişimini, yapay 
 - [1€ Filter](https://gery.casiez.net/publications/CHI2012-casiez.pdf)
 - [itsJvmes / Virtual Piano](https://github.com/itsJvmes/Virtual-Piano) ile parmak hareketinin el hareketinden ayrılması karşılaştırıldı.
 - [malakhishams / Virtual Piano](https://github.com/malakhishams/Virtual-Piano) ile aynı tuşun tekrar tetiklenmesini önleme yöntemi karşılaştırıldı.
+- [AirStrum](https://github.com/rsarkin/AirStrum) ve [GarageBand gitar](https://support.apple.com/en-gb/guide/garageband-iphone/chs39282a88/ios) örneklerinde akor seçimi, tek tel çalma ve tarama hareketleri incelendi.
+- [Guitar Coach](https://guitarcoachmag.com/beginners/beginner-guitar-chords/) üzerinden beş açık akorun perde düzenleri kontrol edildi.
+- [GarageBand bateri](https://support.apple.com/en-lamr/guide/garageband-ipad/chs392830c2/ipados), [Aerodrums](https://aerodrums.com/playing/) ve [VisionPowered AirDrums](https://github.com/Electrolight123/VisionPowered-AirDrums) örneklerinde vuruş konumu ve hızının sese etkisi incelendi.
+- [Ableton](https://help.ableton.com/hc/en-us/articles/115000267664-How-to-create-Round-Robin-sample-playback) ile tekrarlanan vuruşlarda ses çeşitleme yöntemi karşılaştırıldı.

@@ -74,3 +74,18 @@ for fps in (15, 24, 30, 60):
                 assert 2 in hands[0].held, (fps, spike, i)
         assert events == [12] and not hands[0].held, (fps, spike, events)
 print("OK: 32 single-frame tracking errors during held notes")
+
+for fps in (15, 30, 60):
+    levels = []
+    for depth in (18, 24, 32, 40):
+        kb = Keyboard()
+        gains = []
+        for t in np.arange(0, 0.65, 1 / fps):
+            d = depth * np.clip(min(t - 0.20, 0.58 - t) / 0.13, 0, 1)
+            obs = observation([0, 0, d, 0, 0])
+            _, hits = kb.step([obs], t, frame(obs))
+            gains.extend(hits.values())
+        assert len(gains) == 1
+        levels.append(gains[0])
+    assert np.all(np.diff(levels) > 0.04), (fps, levels)
+print("OK: four distinct piano attack levels at 15, 30 and 60 fps")

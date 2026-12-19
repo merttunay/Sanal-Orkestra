@@ -5,7 +5,21 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from calgilar import DRUM_Y, LEFT, LINES, MODES, PADS, RIGHT, STRINGS
+from calgilar import (
+    CHORD_X,
+    CHORD_Y,
+    CHORDS,
+    DRUM_Y,
+    FRETS,
+    LEFT,
+    LINES,
+    MODES,
+    PAD_X,
+    PADS,
+    RIGHT,
+    STRINGS,
+    velocity,
+)
 from klavye import BLACK, KEYS, NAMES, TOP, H, W
 
 COLORS = [(93, 239, 206), (190, 167, 255)]
@@ -169,66 +183,149 @@ def tab(i, selected):
     return layer(im)
 
 
-@lru_cache(maxsize=2)
-def instrument(mode):
-    im = Image.new("RGBA", (W, 360))
-    d = ImageDraw.Draw(im)
-    if mode == 1:
-        for i, name in enumerate(PADS):
-            x = LEFT + 102 + i * 204
-            y = DRUM_Y - 200
-            color = GOLD if i in (0, 4) else COLORS[i % 2]
-            for r, alpha in ((96, 145), (88, 80), (74, 90)):
-                d.ellipse(
-                    (x - r, y - r, x + r, y + r), fill=(*INK, alpha), outline=(*color, 210), width=2
-                )
-            d.text((x, y + 35), name, anchor="mm", font=font(18, True), fill="white")
-            d.line((x - 91, y, x + 91, y), fill=color, width=4)
-            d.polygon([(x - 9, y - 34), (x + 9, y - 34), (x, y - 24)], fill=color)
-    else:
-        d.rounded_rectangle(
-            (LEFT, 30, RIGHT, 346), radius=18, fill=(*INK, 160), outline=(*GOLD, 210), width=2
+@lru_cache(maxsize=5)
+def pad(i):
+    yy, xx = np.mgrid[-100:101, -100:101]
+    radius = np.hypot(xx, yy)
+    angle = np.arctan2(yy, xx)
+    shine = np.cos(2 * angle + 0.8)
+    grain = np.random.default_rng(i).normal(0, 2.5, xx.shape)
+    if i in (0, 4):
+        bell = np.clip(1 - (radius / 32) ** 2, 0, 1)
+        light = (
+            0.84 + 0.28 * shine + 0.09 * np.sin(angle * 8) + 0.07 * np.sin(2.6 * radius) + bell * 0.22
         )
-        for fret in range(6):
-            x = LEFT + 170 * fret
-            if fret:
-                d.line((x, 31, x, 345), fill=(*GOLD, 190), width=6 if fret == 1 else 2)
-            d.text(
-                (x + 85, 14),
-                "Açık" if not fret else f"{fret}. perde",
-                anchor="mm",
-                font=font(15, True),
-                fill="white",
-                stroke_width=2,
-                stroke_fill=INK,
-            )
-        for i, y in enumerate(LINES):
-            d.line(
-                (LEFT, y - 200, RIGHT, y - 200),
-                fill=(255, 226, 166) if i < 3 else (232, 239, 255),
-                width=6 - i,
-            )
-            d.text(
-                (25, y - 200),
-                NAMES[STRINGS[i] % 12],
-                font=font(14, True),
-                anchor="mm",
-                fill="white",
-                stroke_width=2,
-                stroke_fill=INK,
-            )
+        color = (239, 181, 88) if i == 0 else (224, 151, 75)
+        rgb = light[:, :, None] * color
+    else:
+        color = [42, 53, 65] if i == 2 else [228, 221, 205]
+        light = 1 - 0.17 * (radius / 87) ** 3 + 0.055 * shine * (radius / 87) - yy * 0.001
+        rgb = light[:, :, None] * color
+        rim = 136 + 70 * shine + 34 * np.sin(radius * 1.36)
+        rgb[radius >= 83] = rim[radius >= 83, None] * [0.96, 1, 1.05]
+    pixels = np.zeros((201, 201, 4), np.uint8)
+    pixels[:, :, :3] = np.clip(rgb + grain[:, :, None], 0, 255)
+    pixels[:, :, 3] = np.where(radius <= 96, 222, 0)
+    im = Image.fromarray(pixels)
+    d = ImageDraw.Draw(im)
+
+    def circle(r, edge, width=1):
+        d.ellipse((100 - r, 100 - r, 100 + r, 100 + r), outline=edge, width=width)
+
+    circle(97, (*INK, 190), 2)
+    circle(94, (255, 245, 228, 200))
+    if i in (0, 4):
+        circle(30, (66, 34, 5, 150), 2)
+        circle(28, (255, 236, 175, 170))
+        d.ellipse((89, 89, 111, 111), fill=INK, outline=(209, 193, 162), width=2)
+        d.ellipse((96, 96, 104, 104), fill=(211, 218, 219))
+    else:
+        circle(85, (17, 24, 31, 230), 3)
+        circle(81, (90, 87, 80, 140))
+        for a in np.arange(8) * np.pi / 4 + np.pi / 8:
+            x, y = 100 + 90 * np.cos(a), 100 + 90 * np.sin(a)
+            d.ellipse((x - 5, y - 5, x + 5, y + 5), fill=INK, outline=(231, 235, 238))
+            d.ellipse((x - 2, y - 2, x + 2, y + 2), fill=(183, 190, 194))
+        if i == 2:
+            d.ellipse((126, 128, 154, 156), fill=(10, 15, 25), outline=(173, 178, 189), width=2)
+    ink = INK if i != 2 else (242, 238, 221)
+    for side in (-1, 1):
+        d.line((100 + side * 91, 100, 100 + side * 64, 100), fill=ink, width=3)
+        for r in range(20, 60, 10):
+            d.line((100 + side * r, 100, 100 + side * (r + 4), 100), fill=ink, width=2)
+    if i in (0, 1):
+        for side in (-1, 1):
+            x = 100 + side * 61
+            d.line((x, 90, x, 110), fill=ink, width=2)
     return layer(im)
 
 
-def draw_instrument(frame, app, now):
-    place(frame, instrument(app.mode), 0, 200)
-    for i, hit in app.player.last.items():
-        if now - hit > 0.14:
-            continue
-        if app.mode == 1:
-            cv2.circle(frame, (LEFT + 102 + i * 204, DRUM_Y), 91, GOLD[::-1], 8, cv2.LINE_AA)
-        else:
-            cv2.line(frame, (LEFT, LINES[i]), (RIGHT, LINES[i]), COLORS[0][::-1], 7, cv2.LINE_AA)
+@lru_cache(maxsize=1)
+def neck():
+    yy, xx = np.mgrid[:316, : RIGHT - LEFT]
+    streak = 5 * np.sin(yy * 0.98 + 0.01 * xx) + 4 * np.sin(yy * 0.25 + 0.006 * xx)
+    shade = 12 * np.cos(yy / 110) - 16 * np.cos(xx / 140) + streak
+    shade += np.random.default_rng(2).normal(0, 3, yy.shape)
+    pixels = np.zeros((*yy.shape, 4), np.uint8)
+    pixels[:, :, :3] = np.clip(shade[:, :, None] + [76, 45, 37], 0, 255)
+    pixels[:, :, 3] = 208
+    im = Image.fromarray(pixels)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, RIGHT - LEFT - 1, 315), outline=(211, 182, 129), width=3)
+    for i, x in enumerate(FRETS[1:-1], 1):
+        x -= LEFT
+        d.line((x + 3, 3, x + 3, 312), fill=(29, 19, 19), width=6)
+        d.line((x, 3, x, 312), fill=(189, 180, 164), width=9 if i == 1 else 5)
+        d.line((x - 1, 3, x - 1, 312), fill=(255, 248, 221), width=2)
+    for i in (3, 5):
+        x = (FRETS[i] + FRETS[i + 1]) // 2 - LEFT
+        d.ellipse((x - 9, 151, x + 9, 169), fill=(225, 214, 191), outline=INK)
+    return layer(im)
+
+
+def draw_guitar(frame, player, now):
+    place(frame, neck(), LEFT, 230)
+    for name, x in CHORD_X.items():
+        place(frame, chord_badge(name, player.chord == name), x - 94, CHORD_Y - 32)
+    for fret in range(6):
+        x = (FRETS[fret] + FRETS[fret + 1]) // 2
+        caption(frame, f"{fret}. perde" if fret else "Açık", x, 192)
+    for i, y in enumerate(LINES):
+        fret = CHORDS[player.chord][i] if player.chord else None
+        caption(frame, "×" if fret == -1 else NAMES[STRINGS[i] % 12], 25, y - 17)
+        width = (6, 5, 4, 3, 2, 1)[i]
+        tint = (125, 182, 227) if i < 3 else (218, 218, 222)
+        if fret == -1:
+            tint = (83, 90, 100)
+        cv2.line(frame, (LEFT, y + 2), (RIGHT, y + 2), (24, 18, 22), width + 1, cv2.LINE_AA)
+        cv2.line(frame, (LEFT, y), (RIGHT, y), tint, width, cv2.LINE_AA)
+        if i < 4 and fret != -1:
+            cv2.line(frame, (LEFT, y - 1), (RIGHT, y - 1), (206, 243, 255), 1, cv2.LINE_AA)
+        if fret is not None and fret >= 0:
+            x = FRETS[fret + 1] - 27
+            cv2.circle(frame, (x, y), 11, INK[::-1], -1, cv2.LINE_AA)
+            cv2.circle(frame, (x, y), 8, GOLD[::-1], -1, cv2.LINE_AA)
+        age = now - player.last.get(i, -1)
+        if 0 <= age < 0.34 and i in player.impact:
+            x, speed = player.impact[i]
+            t = np.linspace(0, 1, 56)
+            amp = np.sign(speed) * (4 + 6 * velocity(abs(speed))) * np.exp(-8 * age) * np.cos(64 * age)
+            curve = np.column_stack((LEFT + t * (RIGHT - LEFT), y + amp * np.sin(t * np.pi)))
+            cv2.polylines(
+                frame, [curve.round().astype(np.int32)], False, COLORS[0][::-1], 2, cv2.LINE_AA
+            )
+            if age < 0.12:
+                cv2.circle(frame, (int(x), y), 6, GOLD[::-1], -1, cv2.LINE_AA)
+
+
+@lru_cache(maxsize=10)
+def chord_badge(name, selected):
+    im = Image.new("RGBA", (188, 64))
+    d = ImageDraw.Draw(im)
+    color = INK if selected else (248, 246, 241)
+    d.rounded_rectangle((0, 0, 187, 63), 14, fill=(*GOLD, 245) if selected else (*INK, 205))
+    d.text((16, 32), name, font=font(23, True), fill=color, anchor="lm")
+    for i, n in enumerate(CHORDS[name]):
+        x = 71 + i * 19
+        d.text((x, 32), str(n) if n >= 0 else "×", font=font(14, True), fill=color, anchor="mm")
+    return layer(im)
+
+
+def draw_drums(frame, player, now):
+    for i, x in enumerate(PAD_X):
+        place(frame, pad(i), x - 100, DRUM_Y - 100)
+        age = now - player.last.get(i, -1)
+        label = PADS[i]
+        if 0 <= age < 0.24:
+            hit, strength = player.impact[i]
+            color = GOLD if i in (0, 4) else COLORS[i % 2]
+            cv2.circle(frame, (x, DRUM_Y), 97, color[::-1], max(1, round(6 - 22 * age)), cv2.LINE_AA)
+            cv2.circle(
+                frame, (int(hit), DRUM_Y), round((10 + age * 125) * strength), INK[::-1], 2, cv2.LINE_AA
+            )
+            if i < 2 and abs(hit - x) >= 61:
+                label = "Açık hi-hat" if i == 0 else "Kasnak"
+        caption(frame, label, x, DRUM_Y + 107, age < 0.24)
 
 
 def draw_piano(frame, app, hands):
@@ -249,16 +346,20 @@ def draw_piano(frame, app, hands):
 
 def draw(frame, app, hands, now, warning=""):
     keyboard = app.keyboard
-    if app.mode:
-        draw_instrument(frame, app, now)
+    if app.mode == 1:
+        draw_drums(frame, app.player, now)
+    elif app.mode == 2:
+        draw_guitar(frame, app.player, now)
     else:
         draw_piano(frame, app, hands)
         caption(frame, "C   " + ("İptal" if keyboard.calibration else "El ayarı"), 78, 16)
         caption(frame, "Boşluk   Hizala", 100, H - 55)
     for hand in hands:
-        skeleton(frame, hand, app.show_hand)
+        if not app.mode or app.show_hand:
+            skeleton(frame, hand, app.show_hand)
         if app.mode and hand.skeleton is not None:
             point = tuple(hand.skeleton[8].round().astype(int))
+            cv2.circle(frame, point, 11, INK[::-1], 5, cv2.LINE_AA)
             cv2.circle(frame, point, 11, COLORS[hand.color][::-1], 3, cv2.LINE_AA)
     for i in range(len(MODES)):
         place(frame, tab(i, app.mode == i), W // 2 + (i - 1) * 140 - 62, 16)

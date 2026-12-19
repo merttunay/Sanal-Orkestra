@@ -8,6 +8,7 @@ from calgilar import MODES, Player
 from gorunum import INK, draw
 from kamera import fingers, open_camera, tracker
 from klavye import TOP, H, W
+from ornekler import RATE
 from ses import Sound
 from tuslar import Keyboard
 
@@ -41,8 +42,8 @@ class Concert:
         self.message(
             (
                 "Boşluk ile hizala",
-                "İşaret parmağınla çizgiyi aşağı doğru geç",
-                "İşaret parmağını teller üzerinde yukarı ve aşağı gezdir",
+                "Çizgiyi aşağı geç   •   Hi-hat ve trampetin kenarını da dene",
+                "Bir elinle akor tut, diğeriyle çal   •   Tek elle perde seçebilirsin",
             )[mode],
             5,
         )
@@ -126,7 +127,7 @@ def main():
     try:
         try:
             stream = sd.OutputStream(
-                samplerate=44100, channels=1, callback=app.sound.audio, blocksize=256
+                samplerate=RATE, channels=1, callback=app.sound.audio, blocksize=256
             )
             stream.start()
         except sd.PortAudioError as error:
@@ -143,7 +144,14 @@ def main():
                 if ok:
                     frame = cv2.resize(cv2.flip(image, 1), (W, H))
                     if not stamp:
-                        print(WINDOW, "kamera", image.shape, "ses", stream is not None, flush=True)
+                        print(
+                            WINDOW,
+                            "kamera",
+                            image.shape,
+                            "ses",
+                            app.sound.sources if stream else "kapalı",
+                            flush=True,
+                        )
                     stamp = max(stamp + 1, int(now * 1000))
                     learning = app.keyboard.calibration is not None
                     hands, hits = app.keyboard.detect(fingers(frame, model, stamp), now, frame)

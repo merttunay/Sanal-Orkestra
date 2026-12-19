@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 
-from calgilar import STRINGS
+from calgilar import CHORD_X, CHORD_Y, STRINGS, crossings
 from gorunum import draw
 from klavye import H, W
 from konser import Concert
@@ -78,3 +78,44 @@ for i in (2, 1, 0):
     assert not step()
 assert app.keyboard.piano
 print("OK: five pads, two hands, six strings, both directions, tracking gaps and switching")
+
+
+app.switch(2)
+expected_chords = {
+    "Em": [40, 47, 52, 55, 59, 64],
+    "G": [43, 47, 50, 55, 59, 67],
+    "C": [48, 52, 55, 60, 64],
+    "D": [50, 57, 62, 66],
+    "Am": [45, 52, 57, 60, 64],
+}
+for chord, notes in expected_chords.items():
+    grip = (CHORD_X[chord], CHORD_Y)
+    for _ in range(6):
+        assert not step(grip, (890, 220))
+    assert app.player.chord == chord
+    played = []
+    for y in range(220, 565, 45):
+        played.extend(step(grip, (890, y)))
+    assert played == [(2, midi) for midi in notes], (chord, played)
+    draw(blank.copy(), app, [], now)
+    for _ in range(5):
+        assert not step()
+    assert app.player.chord is None
+
+for ys, notes in [([204, 385, 555], STRINGS), ([570, 390, 220], STRINGS[::-1])]:
+    app.key("x")
+    played = [n for y in ys for n in step((110, y))]
+    assert played == [(2, n) for n in notes]
+
+app.key("2")
+for x, part in [(220, 5), (430, 6), (152, 0), (356, 1)]:
+    step()
+    assert not step((x, 345))
+    assert step((x, 431)) == [(1, part)]
+    draw(blank.copy(), app, [], now)
+assert not crossings({0: (310, 370, 0, 390)}, [402], 310, 435, 0.033, 390)
+assert not crossings({0: (310, 370, 0, 390)}, [402], 310, 435, 0.5, 455)
+assert not crossings({0: (310, 390, 0, 410)}, [402], 410, 419, 0.033, 439)
+hit = crossings({0: (180, 240, 0, 260)}, [260], 260, 320, 0.04, 340)
+assert hit == [(0.01, 0, 200, 2000)]
+print("OK: five chord shapes, muted strings, fast sweeps, edge hits, false tip and sideways motion")

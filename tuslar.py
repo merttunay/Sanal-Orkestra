@@ -177,9 +177,14 @@ class Hand:
                 self.baseline = reference.copy()
                 self.excursion = np.maximum(0, delta)
                 self.start_tips = base.tips
+            speed = max(
+                (current.raw[i] - h.raw[i]) / (current.time - h.time)
+                for h in self.history
+                if 0.028 <= current.time - h.time <= 0.18
+            )
             self.pending[i] = (
                 n,
-                drop / dt,
+                speed,
                 current.smooth[i],
                 reference[i] + 0.63 * depth if provisional else None,
             )
@@ -218,7 +223,7 @@ class Hand:
                 continue
             self.held[i] = (n, max(bottom, current.smooth[i]))
             self.targets[i] = n
-            hits[n] = max(hits.get(n, 0), min(1.0, 0.48 + speed / self.scale * 0.25))
+            hits[n] = max(hits.get(n, 0), float(np.clip(0.16 + speed / self.scale * 0.18, 0.23, 1.0)))
             for k in (i - 1, i + 1):
                 if 0 <= k < 5 and k not in chosen:
                     self.blocked[k] = self.started + 0.038
@@ -304,7 +309,10 @@ class Keyboard:
                     total += 160
                     continue
                 dx = obs[4][4, 0] - obs[4][1, 0]
-                total += dist(obs[0], track.palm) + (100 if track.direction * dx < -0.28 * obs[1] else 0)
+                travel = obs[0] - track.palm
+                if not self.piano:
+                    travel[1] *= 0.65
+                total += np.linalg.norm(travel) + (100 if track.direction * dx < -0.28 * obs[1] else 0)
             return total
 
         order = min(permutations(tracks + [None] * len(data), len(data)), key=cost)
