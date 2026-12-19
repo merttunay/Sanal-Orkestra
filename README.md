@@ -71,6 +71,31 @@ V, R, X ve Esc tüm enstrümanlarda çalışır. Diğer ayarlar piyanoya aittir.
 | R | Görüntü gelmiyorsa kamerayı yeniden aç |
 | X / Esc | Sesi kes veya çık |
 
+## Kodun akışı
+
+Başlangıç noktası [konser.py](konser.py) dosyasındaki `main()` fonksiyonudur. Döngü kameradan bir kare okur. `process_frame()` o kareyi işler. Ardından `draw()` tuşları ve el noktalarını görüntünün üzerine çizer. Böylece program, kendi çizdiği renkli noktaları kamera hareketi olarak algılamaz.
+
+| Dosya | Görevi | İlk bakılacak bölüm |
+| --- | --- | --- |
+| [konser.py](konser.py) | Kamera, takip ve enstrüman seçimini birleştirir | `process_frame`, `perform` |
+| [kamera.py](kamera.py) | El noktalarını bulur, avuç merkezi ile parmak konumlarını hesaplar | `detect_hands`, `measure` |
+| [tuslar.py](tuslar.py) | El noktalarını piksele çevirir ve piyano tuşlarının durumunu izler | `Keyboard.detect`, `Hand.update` |
+| [klavye.py](klavye.py) | Bir konuma karşılık gelen siyah veya beyaz tuşu bulur | `key_at` |
+| [dogrula.py](dogrula.py) | Basışın yönünü, hızını ve görüntüdeki hareketi denetler | `is_downstroke`, `motion` |
+| [ayrim.py](ayrim.py) | Komşu parmakların istemsiz hareketini ayırır ve kişisel el ayarını yönetir | `select`, `Calibration` |
+| [calgilar.py](calgilar.py) | Parmak bir çizgiyi geçtiğinde davul vuruşunu veya gitar telini belirler | `crossings`, `drum`, `strum` |
+| [ornekler.py](ornekler.py) | Enstrüman seslerini hazırlar | `library` |
+| [ses.py](ses.py) | Başlayan ve biten sesleri yönetir, birden fazla sesi karıştırır | `play`, `mix` |
+| [gorunum.py](gorunum.py) | Ekrandaki enstrümanı ve el işaretlerini çizer | `draw` |
+
+### Bir parmağın izlediği yol
+
+MediaPipe işaret parmağının ucunu 8 numaralı noktayla bildirir. Görüntüdeki oransal konum (0,50 · 0,75) ise 1120 × 630 piksel ekranda bu nokta yaklaşık (560, 473) konumuna düşer. Varsayılan klavyede bu konum Do4 tuşunun üzerindedir.
+
+1. `targets` her parmağın hedefindeki tuşu tutar. Parmağı tuşun üzerine getirmek tek başına ses üretmez.
+2. `pending` aşağı hareketi algılanan parmakları kısa süre tutar. Bu sırada program komşu parmakların birlikte hareketini değerlendirir.
+3. `held` basılı kabul edilen tuşları saklar. `play_piano()` yeni notayı bir kez başlatır. Parmak kalkınca o notanın sesi söner.
+
 ## Hareket algılama
 
 Bateri ve gitarda program her işaret parmağının ucunu ve ona en yakın eklemi izler. Sadece uç noktası sıçrarsa ya da parmak çizgi çevresinde hafifçe titrerse ses vermez. Takip kesildiğinde eski konumu siler.
