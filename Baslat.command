@@ -7,7 +7,7 @@ export PYTHONDONTWRITEBYTECODE=1
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 py=".venv/bin/python"
 if [[ ! -x "$py" ]]; then
-    echo "Sanal Piyano için Python ortamı hazırlanıyor."
+    echo "Sanal Orkestra için Python ortamı hazırlanıyor."
     if ! command -v python3.13 >/dev/null; then
         echo "Python 3.13 bulunamadı. Python 3.13 kurulumunu kontrol et."
         exit 1

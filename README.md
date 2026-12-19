@@ -1,6 +1,6 @@
-# Sanal Piyano
+# Sanal Orkestra
 
-Web kamerasıyla iki eli takip eden, 25 tuşlu sanal piyano. Görüntü işleme dersi için Python, OpenCV ve MediaPipe ile geliştirildi.
+Web kamerasıyla iki eli takip eden üç enstrümanlı bir müzik uygulaması. Görüntü işleme dersi için Python, OpenCV ve MediaPipe ile geliştirildi.
 
 ## Çalıştırma
 
@@ -23,9 +23,25 @@ python konser.py
 
 ## Kullanım
 
-Yalnızca kamerada algılanan parmak basışları ses üretir. İki elinizi kameraya gösterip boşluk tuşuyla klavyeyi hizalayın. Parmağınızı hedef tuşun üzerinde kısa bir hareketle aşağı indirin. Yeniden basmak için parmağınızı kaldırın. Bir notayı tutarken aynı elinizle başka bir notaya basabilirsiniz.
+Üstteki sekmeleri veya 1, 2 ve 3 tuşlarını kullanarak enstrümanı seçin. Yalnızca kameradaki el hareketleri ses üretir. Enstrümanı değiştirince önceki sesler söner.
+
+### 1 · Piyano
+
+İki elinizi kameraya gösterip boşluk tuşuyla klavyeyi hizalayın. Parmağınızı hedef tuşun üzerinde kısa bir hareketle aşağı indirin. Yeniden basmak için parmağınızı kaldırın. Bir notayı tutarken aynı elinizle başka bir notaya basabilirsiniz.
 
 Bir akor çalmak için parmaklarınızı farklı tuşların üzerine getirip birlikte indirin. Örneğin Do, Mi ve Sol ile Do majör çalabilirsiniz. Program tek elde beş, iki elde toplam on farklı notayı aynı anda destekler. Bir parmağı kaldırdığınızda diğer notalar çalmaya devam eder.
+
+### 2 · Bateri
+
+İki işaret parmağınızı baget gibi kullanın. Seçtiğiniz dairenin renkli çizgisini yukarıdan aşağıya doğru hızlıca geçin. Parmağı geri kaldırmak ses çıkarmaz. Soldan sağa hi-hat, trampet, bas davul, tom ve crash bulunur.
+
+### 3 · Gitar
+
+İşaret parmağınızı telleri kesecek şekilde aşağı veya yukarı gezdirin. Üstten alta açık teller Mi, La, Re, Sol, Si ve Mi olarak akortludur. En soldaki alan açık teldir. Sağa doğru her sütun sesi bir yarım ton yükseltir. Tek tel için iki komşu tel arasında durun. Gitar ve bateri sesleri NumPy ile sentezlenir.
+
+### Kontroller
+
+V, R, X ve Esc tüm enstrümanlarda çalışır. Diğer ayarlar piyanoya aittir.
 
 | Tuş | İşlev |
 | --- | --- |
@@ -37,7 +53,11 @@ Bir akor çalmak için parmaklarınızı farklı tuşların üzerine getirip bir
 | R | Görüntü gelmiyorsa kamerayı yeniden aç |
 | X / Esc | Sesi kes veya çık |
 
-## Basış algılama
+## Hareket algılama
+
+Bateri ve gitarda iki elin işaret parmağı uçları ayrı ayrı izlenir. Program her çizginin iki yanındaki küçük titreşimleri yok sayar. Hız ve yön koşullarını sağlayan geçişlerde sesi bir kez tetikler. Takip kesildiğinde eski konumu siler.
+
+### Piyano basışları
 
 1. OpenCV kamera görüntüsünü ayna gibi çevirir. MediaPipe her elde 21 noktayı bulur.
 2. Parmak ucunun konumu hedef tuşu belirler. Tuş sınırındaki küçük titreşimler hedefi hemen değiştirmez.
@@ -52,7 +72,7 @@ Takip kesilirse program basılı notayı en fazla 120 milisaniye korur. El geri 
 zsh Baslat.command --test
 ```
 
-Testler yapay el hareketlerini, tuş sınırlarını, akorları, ses üretimini ve uygulama döngüsünü kontrol eder. Canlı kamera ve hoparlör denemesi ayrıca yapılmalıdır.
+Testler tel geçişlerini, davul vuruşlarını, enstrüman değişimini, yapay el hareketlerini, tuş sınırlarını, akorları, ses üretimini ve uygulama döngüsünü kontrol eder. Canlı kamera ve hoparlör denemesi ayrıca yapılmalıdır.
 
 ## Kaynaklar
 
