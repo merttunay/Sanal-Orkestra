@@ -89,7 +89,7 @@ def two_hands():
                 attacks.append(set(hits))
             app.perform(visible, hits)
             app.sound.audio(audio, len(audio), None, None)
-            voices = {v[0] for v in app.sound.voices if v[3] is None}
+            voices = {v.key for v in app.sound.voices if v.fade is None}
             assert voices == set(app.down)
             if 0.42 <= t <= 0.53:
                 assert voices == chord and 0 < np.max(abs(audio)) <= 1

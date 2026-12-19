@@ -1,120 +1,85 @@
-import struct
 from collections import deque
-from pathlib import Path
+from dataclasses import dataclass
 
 import numpy as np
 
-from calgilar import sounds
+from ornekler import RATE, library
 
 
-def tone(n):
-    t = np.arange(88200) / 44100
-    phase = 2 * np.pi * 440 * 2 ** ((n - 9) / 12) * t
-    wave = sum(
-        a * np.sin(k * phase) * np.exp(-(1.4 + k * 0.6) * t)
-        for k, a in enumerate([1, 0.48, 0.24, 0.1, 0.06], 1)
-    )
-    wave += 0.28 * np.sin(phase * 0.998) * np.exp(-2 * t)
-    return (0.21 * wave * np.minimum(1, t * 250) * np.minimum(1, (2 - t) * 10)).astype("float32")
-
-
-def chunks(data):
-    start = 0
-    while start + 8 <= len(data):
-        key, size = struct.unpack_from("<4sI", data, start)
-        block = data[start + 8 : start + 8 + size]
-        if key == b"LIST":
-            yield block[:4], block[4:]
-        else:
-            yield key, block
-        start += 8 + size + size % 2
-
-
-def soundbank():
-    path = Path("/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
-    bank = dict(chunks(path.read_bytes()[12:]))
-    piano = dict(chunks(next(v for k, v in chunks(bank[b"lins"]) if k == b"ins ")))
-    sounds = {}
-    for kind, region in chunks(piano[b"lrgn"]):
-        if kind != b"rgn ":
-            continue
-        r = dict(chunks(region))
-        lo, hi = struct.unpack_from("<HH", r[b"rgnh"])
-        if hi < 48 or lo > 72:
-            continue
-        root, cents = struct.unpack_from("<Hh", r[b"wsmp"], 4)
-        loop, size = struct.unpack_from("<II", r[b"wsmp"], 28)
-        index = struct.unpack_from("<I", r[b"wlnk"], 8)[0]
-        pos = struct.unpack_from("<I", bank[b"ptbl"], 8 + 4 * index)[0]
-        sample = dict(chunks(next(chunks(bank[b"wvpl"][pos:]))[1]))
-        fmt, ch, rate, _, _, bits = struct.unpack_from("<HHIIHH", sample[b"fmt "])
-        if (fmt, ch, bits) != (1, 1, 8) or not size:
-            raise ValueError()
-        wave = np.frombuffer(sample[b"data"], np.uint8).astype(float) - 128
-        wave /= max(1, np.max(np.abs(wave)))
-        t = np.arange(132300) / 44100
-        for midi in range(max(lo, 48), min(hi, 72) + 1):
-            x = t * rate * 2 ** ((midi - root + cents / 100) / 12)
-            x = np.where(x < loop, x, loop + (x - loop) % size)
-            y = np.interp(x, np.arange(len(wave)), wave)
-            y *= 0.42 * np.exp(-1.3 * t) * np.minimum(1, (3 - t) * 12)
-            sounds[midi - 48] = y.astype("float32")
-    return [sounds[i] for i in range(25)]
+@dataclass
+class Voice:
+    key: object
+    wave: np.ndarray
+    gain: float
+    group: object
+    position: int = 0
+    fade: int | None = None
 
 
 class Sound:
     def __init__(self):
-        try:
-            self.samples = soundbank()
-            print("Mac piyano sesleri", len(self.samples))
-        except (OSError, KeyError, ValueError, struct.error, StopIteration, IndexError):
-            self.samples = [tone(i - 12) for i in range(25)]
-            print("Sentez piyano")
-        self.bank = dict(enumerate(self.samples))
-        self.bank.update(sounds())
+        self.bank, self.sources = library()
+        self.samples = [self.bank[n][1] for n in range(25)]
+        self.alternate = set()
         self.events = deque()
         self.voices = []
-
         self.release_curve = np.exp(-np.arange(8300) / 1300).astype("float32")
 
-    def play(self, n, gain=0.84):
-        self.events.append(("play", n, float(gain)))
+    def play(self, n, gain=0.84, *, string=None, delay=0):
+        group = n
+        if string is not None:
+            group = ("tel", string)
+        elif n in ((1, 0), (1, 5)):
+            group = "hi-hat"
+        elif isinstance(n, tuple) and n[0] == 1:
+            group = None
+        level = int(gain >= 0.62)
+        if len(self.bank[n]) == 4:
+            if n in self.alternate:
+                level += 2
+            self.alternate.symmetric_difference_update((n,))
+        wave = self.bank[n][level]
+        voice = Voice(n, wave, float(gain), group, -round(delay * RATE))
+        self.events.append(("play", n, voice))
 
     def release(self, n):
-        self.events.append(("release", n, 0))
+        self.events.append(("release", n, None))
 
     def mute(self):
-        self.events.append(("mute", None, 0))
+        self.events.append(("mute", None, None))
 
     def audio(self, out, frames, timing, status):
         while self.events:
-            action, n, gain = self.events.popleft()
-            self.apply(action, n, gain)
+            action, n, new = self.events.popleft()
+            group = new.group if new else n
+            for voice in self.voices:
+                if action == "mute" or (group is not None and group == voice.group):
+                    if voice.position < 0:
+                        voice.position = len(voice.wave)
+                    elif voice.fade is None:
+                        voice.fade = 0
+            if new:
+                self.voices.append(new)
         self.mix(out, frames)
-
-    def apply(self, action, n, gain):
-        for voice in self.voices:
-            if voice[3] is None and (action == "mute" or voice[0] == n):
-                voice[3] = 0
-        if action == "play":
-            self.voices.append([n, 0, gain, None])
 
     def mix(self, out, frames):
         out.fill(0)
         active = []
-        for voice in self.voices[-40:]:
-            n, index, gain, fade = voice
-            wave = self.bank[n]
-            part = wave[index : index + frames]
-            if fade is not None:
-                envelope = self.release_curve[fade : fade + len(part)]
+        for v in self.voices[-40:]:
+            skip = max(0, -v.position)
+            start = max(0, v.position)
+            v.position += frames
+            if skip >= frames:
+                active.append(v)
+                continue
+            part = v.wave[start : start + frames - skip]
+            if v.fade is not None:
+                envelope = self.release_curve[v.fade : v.fade + len(part)]
                 part = part[: len(envelope)] * envelope
-                voice[3] = fade + frames
-                if not len(part):
-                    continue
-            out[: len(part), 0] += part * gain
-            voice[1] = index + frames
-            if voice[1] < len(wave):
-                active.append(voice)
-        self.voices = active
+                v.fade += frames
+            if len(part):
+                out[skip : skip + len(part), 0] += part * v.gain
+                if v.position < len(v.wave):
+                    active.append(v)
         np.tanh(out, out=out)
+        self.voices = active
