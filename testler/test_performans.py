@@ -1,7 +1,9 @@
 import numpy as np
 
+from konser import Concert
+from klavye import H, W, key_at
 from ses import Sound
-from test_sira import base, hits, model
+from test_sira import base, hand, hits, model, result
 from tuslar import Keyboard
 
 
@@ -43,7 +45,7 @@ def image_test():
         return im
 
     for fps in (15, 24, 30, 60):
-        for combination in ((1, 2), (0, 1, 2), (2, 3), (3, 4)):
+        for combination in ((1, 2), (0, 1, 2), (2, 3), (3, 4), (1, 2, 3, 4), (0, 1, 2, 3, 4)):
             for real in (True, False):
                 kb = Keyboard()
                 notes = []
@@ -55,7 +57,46 @@ def image_test():
                     notes.extend(events)
                 expected = [[9, 10, 12, 13, 16][k] for k in combination] if real else []
                 assert sorted(notes) == expected, (fps, combination, notes)
-    print("OK: 32 synthetic image sequences with optical flow")
+    print("OK: 48 synthetic image sequences with optical flow")
+
+
+def two_hands():
+    app = Concert()
+    left = np.array([[128 + i * 72, 460] for i in range(5)])
+    right = left.copy()
+    right[:, 0] = W - left[:, 0]
+    remaining = {key_at(*point) for point in right}
+    chord = remaining | {key_at(*point) for point in left}
+    assert len(chord) == 10
+    rng = np.random.default_rng(440)
+    texture = rng.integers(30, 220, (2, 10, 19, 19, 3), dtype=np.uint8)
+    audio = np.empty((256, 1), np.float32)
+    for fps in (15, 24, 30, 60):
+        app.keyboard = Keyboard()
+        attacks = []
+        for j, t in enumerate(np.arange(0, 1.1, 1 / fps)):
+            frame = np.full((H, W, 3), 30, np.uint8)
+            hands = []
+            for k, (tips, end) in enumerate(((left, 0.63), (right, 0.90))):
+                drop = 38 * np.clip(min(t - 0.23, end - t) / 0.1, 0, 1)
+                points = hand(tips, [drop] * 5, direction=1 if k == 0 else -1)
+                hands.append(points)
+                landmarks = points[[4, 8, 12, 16, 20, 2, 5, 9, 13, 17]]
+                for i, (x, y) in enumerate(landmarks.round().astype(int)):
+                    frame[y - 9 : y + 10, x - 9 : x + 10] = texture[k, i]
+            visible, hits = app.keyboard.detect(result(*hands[:: (-1) ** j]), t, frame)
+            if hits:
+                attacks.append(set(hits))
+            app.perform(visible, hits)
+            app.sound.audio(audio, len(audio), None, None)
+            voices = {v[0] for v in app.sound.voices if v[3] is None}
+            assert voices == set(app.down)
+            if 0.42 <= t <= 0.53:
+                assert voices == chord and 0 < np.max(abs(audio)) <= 1
+            if 0.70 <= t <= 0.80:
+                assert voices == remaining
+        assert attacks == [chord] and not app.down
+    print("OK: ten simultaneous notes and independent release at 15, 24, 30 and 60 fps")
 
 
 def audio_test():
@@ -89,4 +130,5 @@ def audio_test():
 if __name__ == "__main__":
     audio_test()
     image_test()
+    two_hands()
     run()

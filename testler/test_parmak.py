@@ -16,12 +16,17 @@ for weights, expected in [
     ((0, 0.58, 0.72), [16]),
     ((0, 1, 1), [14, 16]),
     ((0, 1, 0.7), [14]),
+    ((0.58, 1, 0.52), [14]),
+    ((1, 0.85, 0.78), [12, 14, 16]),
 ]:
     movement = phrase(*weights)
     keys = simulate(movement, lambda d: d)
     print(weights, keys)
     assert keys == expected
     assert not simulate(movement, lambda d: d * 0.1)
+
+delayed = phrase(1, 0, 0) + np.roll(phrase(0, 1, 0), 1, axis=0) + np.roll(phrase(0, 0, 1), 2, axis=0)
+assert simulate(delayed, lambda d: d, 60) == [12, 14, 16]
 
 
 def execute(kb, data, start=0):

@@ -14,7 +14,8 @@ def select(candidates, excursion, profile):
         return chosen
     values = np.maximum(excursion[2:], 0)
     together = values[np.array(group) - 2]
-    if together.min() >= 0.96 * together.max():
+    chord = len({press[0] for press in candidates.values()}) >= 3
+    if together.min() >= (0.60 if chord else 0.96) * together.max():
         return chosen
     if profile is not None:
         match = profile @ unit(values)

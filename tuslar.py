@@ -44,6 +44,7 @@ class Frame:
     raw: np.ndarray
     smooth: np.ndarray
     palm: np.ndarray
+    scale: float
     gray: object
     roots: np.ndarray
     rest: np.ndarray
@@ -137,7 +138,17 @@ class Hand:
             if abs(self.palm[0] - base.palm[0]) > min(22, self.scale * 0.18):
                 continue
             if drop - max(0, np.partition(delta, 1)[1]) < 0.65 * depth:
-                continue
+                if (
+                    abs(current.scale - base.scale) > 0.06 * base.scale
+                    or dist(current.palm, base.palm) > depth
+                ):
+                    continue
+                if (
+                    current.gray is None
+                    and delta.min() > 0.35 * depth
+                    and distance / dt < 2 * self.scale
+                ):
+                    continue
             provisional = not intermediate or prev.smooth[i] - reference[i] < 0.13 * depth
             if (
                 current.gray is None
@@ -177,12 +188,13 @@ class Hand:
             self.targets[i] = n
             return
 
-    def resolve(self, current, profiles):
+    def resolve(self, current, profiles, depths):
         hits = {}
         if not self.pending:
             return hits
         self.excursion = np.maximum(self.excursion, current.smooth - self.baseline)
-        if current.time - self.started < 0.023:
+        elapsed = current.time - self.started
+        if elapsed < 0.023:
             return hits
         for i, (_, _, _, minimum) in list(self.pending.items()):
             if minimum is not None and current.smooth[i] < minimum:
@@ -190,6 +202,9 @@ class Hand:
                 self.targets[i] = self.aims[i].note
         profile = profiles.get(self.direction) if profiles else None
         chosen = select(self.pending, self.excursion, profile)
+        moving = np.count_nonzero(self.excursion >= 0.5 * depths)
+        if moving >= 3 and len(chosen) < moving and elapsed < 0.040:
+            return hits
         for i in set(self.pending) - chosen:
             for k in tuple(chosen):
                 a, b = self.pending[i][0], self.pending[k][0]
@@ -235,7 +250,7 @@ class Hand:
         rest = np.median([h.smooth for h in recent], axis=0) if recent else heights
         alpha = min(0.94, max(0.54, 1 - np.exp(-44 * (now - recent[-1].time)))) if recent else 1
         smooth = heights if not recent else alpha * heights + (1 - alpha) * recent[-1].smooth
-        current = Frame(now, tips, heights, smooth, palm, gray, joints, rest, tuple(self.targets))
+        current = Frame(now, tips, heights, smooth, palm, scale, gray, joints, rest, tuple(self.targets))
         flow = {}
         for i in range(5):
             if i in self.held:
@@ -247,7 +262,7 @@ class Hand:
                 and now - self.history[0].time >= 0.083
             ):
                 self.strike(i, current, depths[i], flow)
-        hits = self.resolve(current, profiles)
+        hits = self.resolve(current, profiles, depths)
         current.targets = tuple(self.targets)
         self.history.append(current)
         return hits
