@@ -118,14 +118,6 @@ Program açılırken macOS ses bankasından piyano, bateri ve çelik telli gitar
 
 Hafif vuruşlarda ses daha yumuşak çıkar. Üst üste gelen davul vuruşlarında aynı sesin küçük bir hız farkıyla hazırlanmış iki sürümü dönüşümlü çalar. Gitarda aynı teli yeniden çekince önceki titreşim söner. Diğer teller kendi süreleri boyunca çalmayı sürdürür.
 
-## Testler
-
-```sh
-zsh Baslat.command --test
-```
-
-Testler tel geçişlerini, davul vuruşlarını, enstrüman değişimini, yapay el hareketlerini, tuş sınırlarını, akorları, ses üretimini ve uygulama döngüsünü kontrol eder. Canlı kamera ve hoparlör denemesi ayrıca yapılmalıdır.
-
 ## Kaynaklar
 
 - [MediaPipe Hand Landmarker ve el modeli](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker)

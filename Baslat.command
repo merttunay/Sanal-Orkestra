@@ -1,6 +1,9 @@
 #!/bin/zsh
 set -e
-set -o pipefail
+if (( $# )); then
+    echo "Başlatmak için zsh Baslat.command yaz."
+    exit 1
+fi
 cd "$(dirname "$0")"
 export MPLCONFIGDIR="${TMPDIR:-/tmp}/piyano-mpl"
 export PYTHONDONTWRITEBYTECODE=1
@@ -17,13 +20,4 @@ fi
 if ! "$py" -c "import cv2, numpy, sounddevice, PIL, mediapipe as mp; mp.tasks.vision.HandLandmarker" 2>/dev/null; then
     "$py" -m pip install -r requirements.txt
 fi
-if [[ "${1:-}" == "--test" ]]; then
-    export PYTHONPATH="$PWD"
-    for script in testler/test_*.py; do
-        echo "$script"
-        "$py" "$script"
-    done
-    echo "Tüm kontroller geçti."
-    exit 0
-fi
-"$py" -u konser.py "$@" 2>&1 | tee .konser.log
+exec "$py" -u konser.py
