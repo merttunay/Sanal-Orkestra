@@ -24,8 +24,8 @@ Uygulama macOS ve Python 3.13 ile geliştirildi. Çalıştırmak için bir web k
 ### macOS ile hızlı başlangıç
 
 ```sh
-git clone https://github.com/merttunay/Hava-Piyano.git
-cd Hava-Piyano
+git clone https://github.com/merttunay/Sanal-Orkestra.git
+cd Sanal-Orkestra
 zsh Baslat.command
 ```
 
