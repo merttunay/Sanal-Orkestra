@@ -1,18 +1,42 @@
 # Sanal Orkestra
 
-Web kamerasıyla iki eli takip eden üç enstrümanlı bir müzik uygulaması. Görüntü işleme dersi için Python, OpenCV ve MediaPipe ile geliştirildi.
+**Tek bir web kamerasıyla piyano, bateri ve gitar çalın.** Sanal Orkestra iki elin hareketlerini takip eder. Piyanoda parmağınızı indirerek bir nota çalabilirsiniz. Bateride vuruşun yeri ve hızı sesi değiştirir. Gitarda bir elinizle akor tutarken diğeriyle telleri tarayabilirsiniz.
 
-## Çalıştırma
+| Piyano | Bateri | Gitar |
+| :---: | :---: | :---: |
+| [![İki elin farklı tuşlara aynı anda bastığı piyano](docs/piyano.webp)](docs/piyano.webp) | [![Trampet kasnağına ve toma aynı anda vuruş](docs/bateri.webp)](docs/bateri.webp) | [![Sol majör akorunun seçildiği altı telli gitar](docs/gitar.webp)](docs/gitar.webp) |
+| 25 tuş · Do3–Do5 | 5 bölge · 7 farklı ses | 6 tel · 5 hazır akor |
 
-macOS'ta Python 3.13 yüklüyken `Baslat.command` dosyasına çift tıklayın veya proje klasöründe şu komutu çalıştırın.
+*Önizlemeleri büyütmek için görsellere tıklayın. Uygulamanın kendi çizim kodu bu örnekleri yapay el koordinatlarıyla oluşturdu. Canlı kullanımda arka planda kamera görüntüsü yer alır.*
+
+[Kurulum](#kurulum) · [Kısa deneme](#kısa-deneme) · [Kontroller](#kontroller) · [Kodun akışı](#kodun-akışı) · [Sorun giderme](#sorun-giderme)
+
+## Projenin çıkış noktası
+
+Piyano çalmayı merak ediyordum. Henüz bir kursa gitmeden bilgisayar başında ilk akorumu çalmayı denemek istedim. Görüntü işleme dersinde bu fikirle **Hava Piyano** projesine başladım. Bateri ve gitar eklenince uygulamanın adı **Sanal Orkestra** oldu.
+
+İlk denemelerde parmağımı tuşların üzerinde gezdirdiğimde aradaki notalar da çalıyordu. Bu sorunu çözmek için **tuş seçimini ve basış algılamayı ayırdım**. Parmak ucunun konumu hedef tuşu belirliyor. Program, parmağın avuca göre hareketini ardışık kamera karelerinde inceleyerek o tuşa basılıp basılmadığına karar veriyor.
+
+## Kurulum
+
+Uygulama macOS ve Python 3.13 ile geliştirildi. Çalıştırmak için bir web kamerası ve ses çıkışı gerekir. [Bağımlılık listesi](requirements.txt) ve [MediaPipe el modeli](hand_landmarker.task) depoda yer alır.
+
+### macOS ile hızlı başlangıç
 
 ```sh
+git clone https://github.com/merttunay/Hava-Piyano.git
+cd Hava-Piyano
 zsh Baslat.command
 ```
 
-Başlatıcı ilk çalıştırmada proje klasöründe bir `.venv` ortamı oluşturur. Paketleri indirmek için internet ve kamera kullanımı için sistem izni gerekebilir. El modeli pakete dahildir. Kurulumdan sonra uygulama çevrimdışı çalışır ve kamera görüntülerini kaydetmez.
+Projeyi ZIP olarak indirdiyseniz arşivi açın ve `Baslat.command` dosyasına çift tıklayın. Terminal kullanıyorsanız dosyanın bulunduğu klasörde yalnızca `zsh Baslat.command` çalıştırın.
 
-Kendi Python ortamınızda çalıştırmak için
+Başlatıcı ilk çalıştırmada proje klasöründe `.venv` oluşturur ve gerekli paketleri indirir. macOS izin istediğinde uygulamayı başlattığınız programa kamera erişimi verin. Kurulumdan sonra uygulama çevrimdışı çalışır. Kamera görüntülerini dosyaya kaydetmez veya bir sunucuya göndermez.
+
+<details>
+<summary>Python ortamını elle kurmak için</summary>
+
+Proje klasöründe şu komutları çalıştırın.
 
 ```sh
 python3.13 -m venv .venv
@@ -21,33 +45,39 @@ python -m pip install -r requirements.txt
 python konser.py
 ```
 
-## Kullanım
+</details>
 
-Üstteki sekmeleri veya 1, 2 ve 3 tuşlarını kullanarak enstrümanı seçin. Yalnızca kameradaki el hareketleri ses üretir. Enstrümanı değiştirince önceki sesler söner.
+## Kısa deneme
 
-### 1 · Piyano
+1. **Piyano** açıkken avuçlarınız ve parmak uçlarınız kamerada görünsün. `Boşluk` ile tuşları parmaklarınıza hizalayın.
+2. İşaret parmağınızı birkaç tuşun üzerinden yatay geçirin. Sonra **Do** üzerinde kısa bir hareketle aşağı indirin ve kaldırın. Bu iki hareket, hedef seçimi ile nota çalma arasındaki farkı gösterir.
+3. **Do, Mi ve Sol** üzerine üç parmağınızı yerleştirip birlikte indirin. Do majör akorunu duyduğunuzda tek parmağınızı kaldırın. Diğer iki nota çalmaya devam eder.
+4. `2` ile bateriye geçin. Hi-hat çizgisinin önce kenarına, ardından ortasına vurun. İkinci vuruş ilk sesin uzamasını keser.
+5. `3` ile gitarı açın. Bir işaret parmağınızı **Em** üzerinde kısa süre tutun, diğeriyle altı teli yukarıdan aşağıya tarayın.
 
-İki elinizi kameraya gösterip boşluk tuşuyla klavyeyi hizalayın. Parmağınızı hedef tuşun üzerinde kısa bir hareketle aşağı indirin. Yeniden basmak için parmağınızı kaldırın. Bir notayı tutarken aynı elinizle başka bir notaya basabilirsiniz.
+## Enstrümanlar
 
-Bir akor çalmak için parmaklarınızı farklı tuşların üzerine getirip birlikte indirin. Örneğin Do, Mi ve Sol ile Do majör çalabilirsiniz. Program tek elde beş, iki elde toplam on farklı notayı aynı anda destekler. Bir parmağı kaldırdığınızda diğer notalar çalmaya devam eder.
+Enstrümanı üstteki sekmelerden veya `1`, `2` ve `3` tuşlarıyla seçin. Sesleri yalnızca kamera karşısındaki el hareketleri başlatır. Enstrümanı değiştirince önceki sesler söner.
 
-### 2 · Bateri
+### Piyano
 
-İşaret parmaklarınızı iki baget gibi kullanın. Vurmak için renkli çizgiyi yukarıdan aşağı geçin. Daha hızlı hareket daha güçlü ses verir. Parmağı geri kaldırmak ses çıkarmaz.
+İki elin parmakları ayrı ayrı izlenir. Uygulama aynı anda on farklı notaya kadar işleyebilir. Aynı notayı tekrar çalmak için önce parmağınızı kaldırın. Siyah ve beyaz tuşların sınırındaki küçük hareketlerde hedefin sürekli değişmesini önlemek için geçiş payı kullanılır.
 
-| Soldan sağa | Çizginin ortası | Çizginin uçları |
+### Bateri
+
+İşaret parmaklarınızı iki baget gibi kullanın. Vuruş için her parçanın ortasındaki çizgiyi yukarıdan aşağı geçin. Daha hızlı vuruş daha güçlü ses verir. Parmağı geri kaldırmak ses çıkarmaz.
+
+| Parça | Çizginin ortası | Çizginin uçları |
 | --- | --- | --- |
 | Hi-hat | Kapalı, kısa ses | Açık, uzun ses |
 | Trampet | Gövde | Kasnak |
 | Bas davul, tom, crash | Her biri kendi sesini verir | Ortayla aynı |
 
-Önce hi-hat'in kenarına, ardından ortasına vurun. İkinci vuruş açık hi-hat'in uzayan sesini keser.
+### Gitar
 
-### 3 · Gitar
+**Tek elle** işaret parmağınızı aşağı veya yukarı hareket ettirin. Üstten alta açık teller Mi, La, Re, Sol, Si ve Mi olarak akortludur. Soldaki ilk alan açık teldir. Sağa doğru her sütun sesi bir yarım ton yükseltir. Tek tel çalmak için sonraki tele ulaşmadan durun.
 
-**Tek elle** işaret parmağınızı aşağı veya yukarı hareket ettirin. Üstten alta açık teller Mi, La, Re, Sol, Si ve Mi olarak akortludur. Soldaki ilk alan açık teldir. Sağa doğru her sütun sesi bir yarım ton yükseltir. Tek bir teli çalmak için o teli geçtikten sonra bir sonraki tele ulaşmadan durun.
-
-**İki elle** bir işaret parmağınızı üstteki akorlardan birinin üzerinde kısa süre tutun. Diğer işaret parmağınızla telleri tarayın. Altın noktalar basılan perdeleri gösterir. Çarpı işaretli teller sessiz kalır. Akoru bırakınca tek elle perde seçimine dönersiniz.
+**İki elle** bir işaret parmağınızı üstteki akorlardan birinin üzerinde tutun. Diğer işaret parmağınızla telleri tarayın. Altın noktalar akordaki tel konumlarını gösterir. Akoru bırakınca tek elle perde seçimine dönersiniz.
 
 | Akor | Kalından inceye perdeler | Çalan tel sayısı |
 | --- | --- | --- |
@@ -57,23 +87,35 @@ Bir akor çalmak için parmaklarınızı farklı tuşların üzerine getirip bir
 | D · Re majör | × × 0 2 3 2 | 4 |
 | Am · La minör | × 0 2 2 1 0 | 5 |
 
-### Kontroller
+`0` açık teli, `×` sessiz teli gösterir.
 
-V, R, X ve Esc tüm enstrümanlarda çalışır. Diğer ayarlar piyanoya aittir.
+## Kontroller
 
-| Tuş | İşlev |
+| Tuş | İşlev | Nerede çalışır? |
+| --- | --- | --- |
+| `1` / `2` / `3` | Piyano, bateri veya gitarı seç | Tümünde |
+| `V` | El iskeletini göster veya gizle | Tümünde |
+| `R` | Görüntü gelmiyorsa kamerayı yeniden aç | Tümünde |
+| `X` / `Esc` | Sesi kes / uygulamadan çık | Tümünde |
+| `Boşluk` | Klavyeyi parmak hizasına taşı | Piyano |
+| `C` | Kişisel parmak ayarını başlat veya iptal et | Piyano |
+| `N` | Nota adlarını göster veya gizle | Piyano |
+| `+` / `-` | Basış hassasiyetini artır / azalt | Piyano |
+| `8` / `5` / `0` | Klavyeyi yukarı taşı / aşağı taşı / sıfırla | Piyano |
+
+## Sorun giderme
+
+| Belirti | Denenecek adım |
 | --- | --- |
-| Boşluk | Klavyeyi el hizasına taşı |
-| C | Orta, yüzük ve serçe parmaklarını kalibre et |
-| V / N | El iskeletini veya nota adlarını göster ve gizle |
-| + / - | Hassasiyeti değiştir |
-| 8 / 5 / 0 | Klavyeyi yukarı taşı, aşağı taşı veya sıfırla |
-| R | Görüntü gelmiyorsa kamerayı yeniden aç |
-| X / Esc | Sesi kes veya çık |
+| Kamera görüntüsü gelmiyor | Kamerayı kullanan diğer uygulamaları kapatın. Kamera iznini kontrol edin. Ekranda kamera uyarısı varken `R` tuşuna basın. |
+| Tuşlar parmaklarıma denk gelmiyor | İki eliniz de görünürken `Boşluk` ile hizalayın. Ardından `8` ve `5` ile ince ayar yapın. |
+| Yüzük ve serçe birlikte tetikleniyor | `C` tuşuna basın. Tek elinizi sabit tutun. Ekrandaki sıraya göre orta, yüzük ve serçe parmaklarınızı indirip kaldırın. Diğer el için tekrarlayın. |
+| Hafif titremede nota çalıyor veya basışlar kaçıyor | İyi aydınlatmada parmakların birbirini örtmediğinden emin olun. Yanlış tetiklenmede `-`, kaçan basışlarda `+` ile birer kademe ayarlayın. |
+| Ses çıkışı açılamıyor | Sistem ses çıkışını kontrol edin ve uygulamayı yeniden başlatın. Terminaldeki hata mesajını ve yüklenen ses kaynaklarını inceleyin. |
 
 ## Kodun akışı
 
-Başlangıç noktası [konser.py](konser.py) dosyasındaki `main()` fonksiyonudur. Döngü kameradan bir kare okur. `process_frame()` o kareyi işler. Ardından `draw()` tuşları ve el noktalarını görüntünün üzerine çizer. Böylece program, kendi çizdiği renkli noktaları kamera hareketi olarak algılamaz.
+Başlangıç noktası [konser.py](konser.py) dosyasındaki `main()` fonksiyonudur. Döngü kameradan bir kare okur. `process_frame()` o kareyi işler. Ardından `draw()` tuşları ve el noktalarını görüntünün üzerine çizer. Böylece program kendi çizdiği renkli noktaları kamera hareketi olarak algılamaz.
 
 | Dosya | Görevi | İlk bakılacak bölüm |
 | --- | --- | --- |
@@ -90,13 +132,13 @@ Başlangıç noktası [konser.py](konser.py) dosyasındaki `main()` fonksiyonudu
 
 ### Bir parmağın izlediği yol
 
-MediaPipe işaret parmağının ucunu 8 numaralı noktayla bildirir. Görüntüdeki oransal konum (0,50 · 0,75) ise 1120 × 630 piksel ekranda bu nokta yaklaşık (560, 473) konumuna düşer. Varsayılan klavyede bu konum Do4 tuşunun üzerindedir.
+MediaPipe işaret parmağının ucunu 8 numaralı noktayla bildirir. Parmak görüntü genişliğinin %50’sinde ve yüksekliğinin %75’indeyse 1120 × 630 piksellik karede yaklaşık (560, 473) konumuna düşer. Varsayılan klavyede bu konum Do4 tuşunun üzerindedir.
 
 1. `targets` her parmağın hedefindeki tuşu tutar. Parmağı tuşun üzerine getirmek tek başına ses üretmez.
 2. `pending` aşağı hareketi algılanan parmakları kısa süre tutar. Bu sırada program komşu parmakların birlikte hareketini değerlendirir.
 3. `held` basılı kabul edilen tuşları saklar. `play_piano()` yeni notayı bir kez başlatır. Parmak kalkınca o notanın sesi söner.
 
-## Hareket algılama
+### Bateri ve gitar hareketleri
 
 Bateri ve gitarda program her işaret parmağının ucunu ve ona en yakın eklemi izler. Sadece uç noktası sıçrarsa ya da parmak çizgi çevresinde hafifçe titrerse ses vermez. Takip kesildiğinde eski konumu siler.
 
@@ -112,13 +154,16 @@ Hızlı bir gitar hareketinde parmak iki kamera karesi arasında birkaç teli bi
 
 Takip kesilirse program basılı notayı en fazla 120 milisaniye korur. El geri gelince yeni bir basış için hareketi baştan ölçer. Tek kamera fiziksel teması ölçemez. Düşük ışık ve parmakların birbirini örtmesi algılamayı etkileyebilir.
 
-## Ses
+### Ses üretimi
 
 Program açılırken macOS ses bankasından piyano, bateri ve çelik telli gitar seslerini belleğe alır. Ses bankası pakete dahil değildir. Bir enstrüman yüklenemezse NumPy o enstrümanın sesini üretir. Terminalde her enstrümanın kaynağı görünür.
 
-Hafif vuruşlarda ses daha yumuşak çıkar. Üst üste gelen davul vuruşlarında aynı sesin küçük bir hız farkıyla hazırlanmış iki sürümü dönüşümlü çalar. Gitarda aynı teli yeniden çekince önceki titreşim söner. Diğer teller kendi süreleri boyunca çalmayı sürdürür.
+Hafif vuruşlarda ses daha yumuşak çıkar. Üst üste gelen davul vuruşlarında aynı sesin küçük bir hız farkıyla hazırlanmış iki sürümü dönüşümlü çalar. Gitarda aynı teli yeniden çekince önceki titreşim söner. Diğer teller kendi süreleri boyunca çalmayı sürdürür. `ses.py` etkin sesleri birleştirir ve `sounddevice` üzerinden ses çıkışına iletir.
 
 ## Kaynaklar
+
+<details>
+<summary>El takibi, hareket algılama, enstrümanlar ve ses için incelenen kaynaklar</summary>
 
 - [MediaPipe Hand Landmarker ve el modeli](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker)
 - [OpenCV optik akış](https://docs.opencv.org/4.x/d4/dee/tutorial_optical_flow.html)
@@ -129,3 +174,5 @@ Hafif vuruşlarda ses daha yumuşak çıkar. Üst üste gelen davul vuruşların
 - [Guitar Coach](https://guitarcoachmag.com/beginners/beginner-guitar-chords/) üzerinden beş açık akorun perde düzenleri kontrol edildi.
 - [GarageBand bateri](https://support.apple.com/en-lamr/guide/garageband-ipad/chs392830c2/ipados), [Aerodrums](https://aerodrums.com/playing/) ve [VisionPowered AirDrums](https://github.com/Electrolight123/VisionPowered-AirDrums) örneklerinde vuruş konumu ve hızının sese etkisi incelendi.
 - [Ableton](https://help.ableton.com/hc/en-us/articles/115000267664-How-to-create-Round-Robin-sample-playback) ile tekrarlanan vuruşlarda ses çeşitleme yöntemi karşılaştırıldı.
+
+</details>
