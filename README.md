@@ -149,8 +149,9 @@ Hızlı bir gitar hareketinde parmak iki kamera karesi arasında birkaç teli bi
 1. OpenCV kamera görüntüsünü ayna gibi çevirir. MediaPipe her elde 21 noktayı bulur.
 2. Parmak ucunun konumu hedef tuşu belirler. Tuş sınırındaki küçük titreşimler hedefi hemen değiştirmez.
 3. Program parmağın avuca göre aşağı hareketini ölçer. Lucas–Kanade optik akışıyla görüntüde de hareket olup olmadığını kontrol eder.
-4. Parmağın avuca göre iniş hızı, elin görüntüdeki büyüklüğüne oranlanır. Hızlı basışlar daha güçlü ses verir.
-5. Parmak kalkınca nota söner. Program bu kararı son üç ölçümün ortanca değerine göre verir. Böylece tek karelik bir sıçrama sesi kesmez.
+4. Program, son 350 milisaniyede tuttuğu en fazla 20 ölçümün ortanca değerini her parmak için referans alır. Parmak hafifçe yukarı kalkıp eski yerine dönerse bu hareketin basış sayılma olasılığı azalır. Hızlı tekrarları kaçırmamak için son 400 milisaniyede çalan parmakta bu ek kontrolü atlar.
+5. Parmağın avuca göre iniş hızı, elin görüntüdeki büyüklüğüne oranlanır. Hızlı basışlar daha güçlü ses verir.
+6. Parmak kalkınca nota söner. Program bu kararı son üç ölçümün ortanca değerine göre verir. Böylece tek karelik bir sıçrama sesi kesmez.
 
 Takip kesilirse program basılı notayı en fazla 120 milisaniye korur. El geri gelince yeni bir basış için hareketi baştan ölçer. Tek kamera fiziksel teması ölçemez. Düşük ışık ve parmakların birbirini örtmesi algılamayı etkileyebilir.
 

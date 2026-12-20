@@ -110,6 +110,11 @@ class Hand:
             if not is_downstroke(base, current, finger, depth, change, sparse):
                 continue
 
+            if not recent_hits[finger]:
+                neutral = median(frame.raw[finger] for frame in self.history)
+                if current.smooth[finger] - neutral < 0.75 * depth:
+                    return
+
             start, end = base.tips[finger, 1], current.tips[finger, 1]
             margin = (end - start) * (0.073 if sparse else 0.13)
             intermediate = any(
@@ -211,7 +216,7 @@ class Hand:
         if threshold is None:
             return {}
         self.targets = self.position(tips, now, shift)
-        while self.history and now - self.history[0].time > 0.21:
+        while self.history and now - self.history[0].time > 0.35:
             self.history.popleft()
         depths = np.maximum(
             [12, 12, 12, 11, 10], min(scale, 155) * threshold * np.array([0.78, 0.78, 0.78, 0.70, 0.62])
