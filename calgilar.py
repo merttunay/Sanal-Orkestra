@@ -39,7 +39,7 @@ def crossings(anchors, lines, x, y, now, joint):
         if (old_y > line) == (y > line):
             continue
         dx, dy, dt = x - old_x, y - old_y, now - old_time
-        if not 0 < dt <= 0.21 or abs(dx) > 1.4 * abs(dy) + 4:
+        if not 0 < dt <= 0.27 or abs(dx) > 1.4 * abs(dy) + 4:
             continue
         if (joint - old_joint) / dy < 0.15:
             continue
@@ -80,7 +80,7 @@ class Player:
         old = self.chord
         if chosen and now - self.since >= 0.09:
             self.chord = chosen
-        elif now - self.contact > 0.10:
+        elif now - self.contact > 0.16:
             self.chord = None
         if old != self.chord:
             sound.mute()
@@ -89,7 +89,7 @@ class Player:
     def drum(self, x, speed, now, sound):
         pad = min(range(len(PAD_X)), key=lambda i: abs(x - PAD_X[i]))
         radius = abs(x - PAD_X[pad])
-        if speed < 145 or radius > 91 or now - self.last.get(pad, -1) < MIN_HIT_INTERVAL:
+        if speed < 125 or radius > 91 or now - self.last.get(pad, -1) < MIN_HIT_INTERVAL:
             return
         key = pad + 5 if pad < 2 and radius >= 61 else pad
         strength = velocity(speed)
