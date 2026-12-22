@@ -48,14 +48,15 @@ class Calibration:
     def step(self, observations, now, profiles):
         index = len(self.samples)
         if len(observations) != 1:
-            self.reset()
-            return "Sadece ayarlayacağın eli göster"
+            if observations or self.start is not None or now - self.last > 0.16:
+                self.reset()
+            return "Elini kameraya göster" if not observations else "Sadece ayarlayacağın eli göster"
         hand = observations[0]
         direction = hand.direction
         heights = hand.heights[2:] / hand.scale
         if self.direction is not None and self.direction != direction:
             self.reset()
-            return "Aynı elle devam et"
+            return "Aynı eli aynı yönde tut"
         if now - self.last > 0.16:
             self.reset()
         self.last = now
@@ -65,7 +66,7 @@ class Calibration:
             if len(self.rest) == 10 and np.ptp(self.rest, axis=0).max() < 0.11:
                 self.baseline = np.median(self.rest, axis=0)
                 self.direction = direction
-            return "Elini sabit tut   •   C ile iptal"
+            return f"Elini sabit tut ({len(self.rest)}/10) · C ile iptal" if len(self.rest) < 10 or self.baseline is not None else "Elini daha sabit tut · C ile iptal"
         change = np.maximum(0, heights - self.baseline)
         if self.start is None:
             if change[index] < 0.10:
